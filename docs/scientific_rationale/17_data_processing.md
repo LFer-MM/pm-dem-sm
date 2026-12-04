@@ -21,7 +21,7 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | D11 | Replicate spread and choice of run | Before any training, from the DEM metrics already stored per run (`analysis/lacey.csv`, `analysis/radial_fraction.parquet`): the run closest to the five-run mean **within the training window 6.0-7.6 s** (rule in Analysis) is the training and prediction run, so no test-period data enters the choice; the five-run spread from 7.65 s on is the evaluation band (decided 2026-12-04) |
 | D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 17 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample, not by time (decided 2026-12-04) |
 | D7 | Features and target | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1) with Delta t_RNN = the frame interval |
-| D8 | Scaling | **Fixed geometric scaling, nothing fitted:** `(x, y, z - 0.3 m) / R` with R = 5.355 m (inside liners), `r / r_ball`. Same constants for every run; inverted on the model output *(to confirm; alternative: per-axis standardisation)* |
+| D8 | Scaling | **Geometric scaling, nothing fitted from particle data:** `(x, y, z - depth/2) / R`, `r / r_large`, with R = half the diameter inside liners, `depth` and `r_large` **read from the run's scenario / manifest** (SAG_A: R = 5.355 m, depth 0.6 m, r_large 0.06985 m), never written in the code; saved with the model and inverted on its output *(to confirm; alternative: per-axis standardisation)* |
 | D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate"; a failing run is refused, not repaired |
 | D10 | Outputs | One processed dataset per trained model (training arrays + validation split + a manifest); target runs are referenced, not copied; every processed folder gets a row in `docs/data_provenance.md` |
 
@@ -235,20 +235,35 @@ The GRU (tanh dense layer, He initialisation, Table 1) works best with
 inputs of order one, and the loss is MSE. In metres the SAG_A charge
 spans x in +-4.9 m, y in -5.3 to -1.8 m and z in 0.035-0.565 m (0.6 m
 slice), against Kishida's laboratory drum (loss values ~1e-4,
-Fig. S2). Two options:
+Fig. S2). Scaling also sets how much an error in each direction costs,
+because the MSE is computed in scaled units. Two options; spreads
+measured over the training window (frames 121-152):
 
 | | Geometric (proposed) | Per-axis standardisation |
 |---|---|---|
-| Transform | `(x, y, z - 0.3) / 5.355 m`, `r / 0.06985 m` | `(c - mean_c) / std_c` fitted on the training window |
-| Range | x, y in [-1, 1]; z in +-0.05; r 0.5 / 1 | each axis ~N(0, 1) |
-| Loss means | squared **physical** distance / R^2: the error that the metrics see | each axis equally important: a z error weighs (2.34 / 0.17)^2 ~ 185 times more than the same physical error in x |
-| Fitted on data | No: constants of the mill, identical for every run, no leakage possible | Yes: must be fitted on the training run only, saved with the model and reused for every target |
+| Transform | `(x, y, z - depth/2) / R`, `r / r_large` (SAG_A: R 5.355 m, depth 0.6 m, r_large 0.06985 m) | `(c - mean_c) / std_c` fitted on the training window (RMIC s1: mean x 2.46, y -1.70, z 0.30 m; std 1.85, 2.42, 0.19 m) |
+| Range | x, y in [-1, 1]; z in +-0.06; r 0.5 / 1 | each axis ~N(0, 1) |
+| Cost of a 1 cm error, relative to x | the same in x, y and z: the loss is the squared **physical** distance / R^2, the error the metrics see | y 0.6 x (SIC s0: 0.4 x), z **96 x** (SIC s0: 75 x): the loss is dominated by z, and horizontal and vertical errors differ for no physical reason (the charge circulates through both) |
+| Constants | the mill's dimensions, read from the scenario; identical for every run of that mill; no leakage possible | depend on the run (SIC s0's window: mean x 3.29 m, std 1.50 / 2.26 / 0.17 m); fitted on the training run only, saved with the model and reused for every target, including the other condition |
+
+**Another mill.** The constants are parameters read from each run's
+scenario (`mill.diameter_m`, `mill.depth_m`, `large.radius_m`;
+`scenario.py:148`, `manifest.json`), so a fork for a different mill gets
+its own scaling with no code change. The trained surrogate itself stays
+mill-specific (as in Kishida, it is rebuilt from a short DEM run of the
+system to predict), so the model saves its scaling constants and the
+mill they came from, and prediction refuses a target run whose mill
+differs, as `dataset` runs refuse an IC with a different material set
+(C14-1). Positions in mill radii are also the natural starting point if
+transfer between mill sizes is ever tried; per-axis statistics of one
+run would not transfer.
 
 The result metrics are radial (x-y plane, metres) and Lacey on 0.3 m
 cells with only two cells across z, so a loss in physical distance is the
-consistent choice. Per-axis standardisation stays the fallback if the
-pilot shows the GRU under-resolving z (for example particles drifting
-through the end walls).
+consistent choice. Its risk is that z errors are cheap, so particles may
+drift through the end walls over a long prediction; the walls are a hard
+limit that the prediction loop can enforce (model topic). Per-axis
+standardisation stays the fallback if the pilot shows z drift even so.
 
 ### Features, Eq. 1 and Delta t_RNN (D7)
 
@@ -339,7 +354,7 @@ model."
 | C17-9 | One shared definition of the DEM and prediction metrics: `simulation/postprocess.py` (radial bins 0 to R = 5.355 m; Lacey 0.3 m / 15 written in the function) and `metrics/run_metrics.py` (radial bins 0 to the largest distance in the first frame, `segregation_profile.py:24`; Lacey from `config.metrics`) must use the same bins (0 to R) and cell settings, so the DEM band and the predictions are compared bin by bin | two drivers, different radial edges | Before C17-8 |
 | C17-8 | Replicate spread report and choice of run (D11): band per condition and metric, the chosen seed with its scores, written to the processed-data manifest | none | After C17-1, before training |
 | C17-2 | Run-based configuration: training run + window, list of target runs + seed frames, replacing `data_dir` / `train_data_dir` | one directory each (`config.py:398-399`) | With C17-5 |
-| C17-3 | Geometric scaling module (forward / inverse, constants from the mill config), used in training and prediction, saved with the model | none | Before training |
+| C17-3 | Geometric scaling module (forward / inverse; R, depth and r_large read from the run's scenario / manifest, never hard-coded), used in training and prediction, saved with the model together with the mill it came from; prediction refuses a target run of a different mill | none | Before training |
 | C17-4 | Validation split by particle, stratified by species | `dataset.py:48` splits by sample | Before training |
 | C17-5 | Processed-dataset writer with manifest (D10) and a `data_provenance.md` row | none | Before training |
 | C17-6 | Delta t_RNN from `frames_index.csv` (checked uniform) instead of the nominal `dt_step` | `config.py:219` | With C17-1 |
