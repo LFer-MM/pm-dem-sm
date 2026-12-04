@@ -66,7 +66,7 @@ length only there ([15](15_calibration_targets.md)).
 | 14 | [14_dataset_runs_and_recording.md](14_dataset_runs_and_recording.md) | Record from rest every 0.05 s; RMIC 20 s, SIC 85 s (35 s revolution-matched at first; extended because the SIC mixing levels off only after ~80 s); 5 replicates per IC; Lacey on 0.3 m cubes; radial segregation as result, axial only as end-wall check |
 | 15 | [15_calibration_targets.md](15_calibration_targets.md) | Match SAG_A's bulk toe 213.8 deg (IQR 213.4-214.5) and shoulder 26.6 deg (IQR 26.0-27.3) at Jb 18.8 % / Jc 27.6 % / 9.5 rpm (0 deg at 3 o'clock, CCW), band widened to the replicate scatter if larger; SAG_B-E show these are typical; power only for V4 and V15 |
 | 16 | [16_validation_checks.md](16_validation_checks.md) | Per-run checks (V1-V8, V12-V14, V16, V18, V19) and one-off studies (V9-V11e, V15, V17), mapped to code items |
-| 17 | [17_data_processing.md](17_data_processing.md) | **Proposed 2026-12-03:** Kishida's four cases (decided 2026-12-04): RMIC- and SIC-trained models on the 6.05-7.00 s window, each predicting both conditions; test on whole runs (own run, 4 same-IC replicates, 5 other-IC runs); validation split by particle; positions scaled by the mill radius; integrity gate; manifest per processed dataset |
+| 17 | [17_data_processing.md](17_data_processing.md) | **Proposed 2026-12-03, D1/D4/D5/D11 decided 2026-12-04:** Kishida's four cases with 2 models (RMIC- and SIC-trained, 6.05-7.00 s window of the most representative replicate, chosen from DEM metrics before training), each predicting both conditions, judged against the five-replicate band; validation split by particle; positions scaled by the mill radius; integrity gate; manifest per processed dataset |
 
 ## Pending code changes
 
@@ -111,7 +111,7 @@ commit `c765e0f`. All items done.
 | [14](14_dataset_runs_and_recording.md) | C14-1 ... C14-5 | **C14-1**, C14-2, **C14-3** | C14-1 ... C14-5 |
 | [15](15_calibration_targets.md) | C15-1 ... C15-3 | **C15-1** | C15-1 ... C15-3 |
 | [16](16_validation_checks.md) | C16-1 | **C16-1** | C16-1 |
-| [17](17_data_processing.md) | C17-1 ... C17-7 | -- (surrogate side; all before training) | -- |
+| [17](17_data_processing.md) | C17-1 ... C17-8 | -- (surrogate side; all before training) | -- |
 
 
 

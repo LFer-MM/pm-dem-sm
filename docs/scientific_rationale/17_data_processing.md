@@ -16,8 +16,9 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | D1 | Source of training data | **Both initial conditions, Kishida's four cases** (decided 2026-12-04): an RMIC-trained model (the main surrogate) and an SIC-trained model, each predicting RMIC and SIC runs. SIC training is a **planned test of Kishida's requirement** that training data be uniformly mixed (their cases 3-4 failed); expected result, stated before running: the SIC-trained model fails |
 | D2 | Training window | The **20 frames 121-140 (6.05-7.00 s)** of one run, after its quasi-steady state (C14-5), the same window for both initial conditions (Kishida: 3-4 s for both); `frames_in` 15 gives 5 windows per particle, 103,535 samples |
 | D3 | Unit of testing | **Whole runs**, compared to the DEM through the metrics of [14](14_dataset_runs_and_recording.md). Every target run is seeded with its own frames 126-140 (6.30-7.00 s); prediction starts at 7.05 s and then runs on its own output |
-| D4 | Target runs per trained model | (a) the training run itself after the window (Kishida cases 1 and 4); (b) the other four runs of the same initial condition (replicate check, **not in Kishida**); (c) the five runs of the other initial condition (Kishida cases 2 and 3). Horizons: RMIC 13 s (260 steps), SIC 78 s (1,560 steps) |
-| D5 | Which runs train | *(next decision)* One model per seed of each initial condition, or one per initial condition. Kishida had one run per initial condition, so any replicate design is our addition |
+| D4 | Predictions and reference | **Four predictions**, one per case: each model predicts the chosen run of each initial condition, seeded from that run's frames 126-140. Each prediction is judged against the **mean +- spread of the five DEM replicates** of the target condition (Kishida: one DEM run). Horizons: RMIC 13 s (260 steps), SIC 78 s (1,560 steps) (decided 2026-12-04) |
+| D5 | Which runs train | **One model per initial condition** (2 models, as Kishida), trained on **the most representative replicate** (D11), not one model per seed (decided 2026-12-04). Datasets are never averaged: particles of different packings do not correspond |
+| D11 | Replicate spread and choice of run | Before any training, from the DEM metrics already stored per run (`analysis/lacey.csv`, `analysis/radial_fraction.parquet`): the spread of the five replicates over time per condition (the evaluation band), and the run closest to the five-run mean (rule in Analysis) is the training and prediction run. Uses DEM data only |
 | D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample |
 | D7 | Features and target | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1) with Delta t_RNN = the frame interval |
 | D8 | Scaling | **Fixed geometric scaling, nothing fitted:** `(x, y, z - 0.3 m) / R` with R = 5.355 m (inside liners), `r / r_ball`. Same constants for every run; inverted on the model output *(to confirm; alternative: per-axis standardisation)* |
@@ -92,21 +93,48 @@ target run. Seeding every target at the same time as the training window
 follows Kishida (training 3-4 s, every prediction from 4 s).
 
 The five replicates per initial condition (different random packings,
-everything else equal) let the test say more than Kishida's single run
-per case could:
+everything else equal) were recorded to show that the DEM result does not
+depend on the microscopic arrangement ([14](14_dataset_runs_and_recording.md)), not to multiply surrogates.
+They enter the surrogate study in two places only: the choice of the
+training run (D11) and the reference band (D4). The band is a firmer
+reference than Kishida's single DEM run, and it sets the floor: the
+surrogate cannot be expected to agree with the DEM better than two DEM
+replicates agree with each other.
 
-- (a) own run: Kishida cases 1 / 4;
-- (b) other runs of the same initial condition (our addition): does the
-  surrogate learn the mill, or one packing? The answer should be the same
-  as (a) within the DEM replicate scatter;
-- (c) runs of the other initial condition: Kishida cases 2 / 3, five times.
+One model per seed (10 models, 100 predictions) was considered and
+rejected: it would measure the surrogate's sensitivity to its training
+run, which is not the question, at ~23 GB of predicted frames. Averaging
+the datasets is not possible: particle *i* of one packing has no relation
+to particle *i* of another, so an averaged run has no physics; only
+metrics can be averaged. A pooled model trained on several windows is an
+extension beyond Kishida, kept as an open item.
 
-The DEM replicate scatter (Lacey +-0.0013, toe +-0.19 deg,
-[16](16_validation_checks.md)) sets the floor: the surrogate cannot be
-expected to agree with the DEM better than two DEM replicates agree with
-each other. How many models to train (D5) is the next decision; a pooled
-model trained on several windows is an extension beyond Kishida, kept as
-an open item.
+### Choosing the training run (D11)
+
+The run is fixed **before any training, from DEM data only**, so it
+cannot be suspected of being the run that made the surrogate look good.
+The metrics are those the DEM stage already wrote for every run (C14-3),
+so the choice reads existing files; no step is repeated. Rule, per
+initial condition, over the prediction period (7.05 s to the end):
+
+1. Lacey: RMS deviation of the run's curve from the five-run mean curve,
+   divided by the mean of that RMS over the five runs.
+2. Radial profile (`layer` = all): the same on the large-particle
+   fraction, averaged over the last 5 s of the run.
+3. The run with the smallest sum of (1) and (2) is chosen; a tie goes to
+   the lower seed.
+
+The same files give the evaluation band (five-run mean +- spread of each
+metric over time). If one condition's spread is large compared with its
+mixing / segregation change, that is reported with the band, not hidden
+by the choice. Seeing the DEM metrics before modelling is not a loop
+back: the DEM metrics are inputs to the evaluation; only surrogate
+results must never influence data choices.
+
+Same-seed reruns were considered and not made: with several threads the
+order of the parallel force sums changes the last bits, which granular
+chaos then amplifies. That divergence is already contained in the
+different-seed spread, which is small.
 
 ### Validation split by particle (D6)
 
@@ -188,12 +216,12 @@ DEM run after the quasi-steady state, and all four of their cases are
 repeated: models trained on the randomly mixed and on the segregated
 condition each predict both. The segregated-trained model tests, in an
 industrial mill with a different segregated start, their finding that
-training data must be uniformly mixed. Every model is tested on whole
-runs (the rest of its own run, the replicate runs of the same condition,
-which the original study did not have, and the runs of the other
-condition), each seeded with its own DEM frames at the same time, so the
-agreement with the DEM can be set against the DEM's own run-to-run
-scatter. Validation during training holds out whole particles, because
+training data must be uniformly mixed. Each model is trained on the most
+representative of five DEM replicates, chosen from the DEM metrics before
+any training, and predicts whole runs of both conditions from their own
+DEM frames at the same time; every prediction is judged against the mean
+and spread of the five replicates, a reference the original study, with
+one run per condition, did not have. Validation during training holds out whole particles, because
 the overlapping windows of one particle are nearly identical. Positions
 are scaled by the mill radius, a fixed constant, so that the training loss
 is a physical distance and no statistic of the test data enters the
@@ -219,7 +247,8 @@ model."
   (Lacey ~0.92). If it works, the requirement is about how mixed the
   training window is, not about which initial condition it came from.
 - **Pooled training** (several RMIC windows in one model): an extension
-  beyond Kishida; only if the single-run models disagree across seeds.
+  beyond Kishida; only if the chosen-run model falls outside the band in a
+  way that suggests it learned one packing.
 - Acceptance criteria for the predictions (per metric, against the
   replicate scatter): next topic.
 
@@ -228,6 +257,7 @@ model."
 | ID | Change | Current code | When |
 |---|---|---|---|
 | C17-1 | Integrity gate (D9) per run, refusing failing runs | `integrity.py` counts radii only | First |
+| C17-8 | Replicate spread report and choice of run (D11): band per condition and metric, the chosen seed with its scores, written to the processed-data manifest | none | After C17-1, before training |
 | C17-2 | Run-based configuration: training run + window, list of target runs + seed frames, replacing `data_dir` / `train_data_dir` | one directory each (`config.py:398-399`) | With C17-5 |
 | C17-3 | Geometric scaling module (forward / inverse, constants from the mill config), used in training and prediction, saved with the model | none | Before training |
 | C17-4 | Validation split by particle, stratified by species | `dataset.py:48` splits by sample | Before training |
