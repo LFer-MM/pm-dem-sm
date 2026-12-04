@@ -8,7 +8,7 @@
 | Recording | From t = 0, one frame every **0.05 s** (columns `id,x,y,z,r,m,vx,vy,vz`) plus an exact frame-time index and a mill log (charge angle, power, kinetic energy, overlaps) |
 | RMIC duration | **20 s** (3.2 revolutions at 9.5 rpm; Kishida: 2.5) -- decided 2026-11-02 |
 | SIC duration | **85 s** (13.4 revolutions) -- 35 s (5.5 revolutions; Kishida: 5) decided 2026-11-02, extended 2026-11-11 because the mixing had not levelled off (Analysis, "Calibrated datasets") |
-| Training window | 20 frames (1 s) starting **after the measured quasi-steady state** of kinetic energy / power -- not a fixed 3-4 s |
+| Training window | 20 frames (1 s) starting **after the measured quasi-steady state** of kinetic energy / power -- not a fixed 3-4 s. **Superseded for the surrogate by [17](17_data_processing.md) (2026-12-04): 0.25 revolutions = 32 frames, 6.0-7.6 s** |
 | Replicates | **5 per IC type, each with its own seed** (decided 2026-11-02): different random initial packings of the same charge, everything else identical; they show that the metrics do not depend on the microscopic arrangement. More if the spread is large compared with the segregation effect. Seed and thread count go into each manifest |
 | Frame storage | Binary float32 (parquet), not per-frame CSV kept long term |
 
