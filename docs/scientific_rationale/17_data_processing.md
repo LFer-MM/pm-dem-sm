@@ -1,0 +1,218 @@
+# 17 -- Data processing for the surrogate (training, validation and test data)
+
+First topic on the surrogate side: everything between the DEM frames of
+[14](14_dataset_runs_and_recording.md) and the extended-RNNSR. The model
+itself (architecture, hyperparameters, SR term, prediction loop) and the
+acceptance criteria for its predictions belong to later topics; this one
+fixes **which data the model sees, in what form, and which data judges it**.
+
+**Status: proposed 2026-12-03, to be confirmed by the author.** Rows marked
+*(to confirm)* are choices with a real alternative.
+
+## Decision
+
+| # | Item | Value |
+|---|---|---|
+| D1 | Source of training data | **RMIC datasets only** (seeds 1-5). SIC runs are never trained on; they are prediction targets only (Kishida 2025 cases 3-4 failed when training on S-IC) |
+| D2 | Training window | The **20 frames 121-140 (6.05-7.00 s)** of one RMIC run, after its quasi-steady state (C14-5); `frames_in` 15 gives 5 windows per particle, 103,535 samples |
+| D3 | Unit of testing | **Whole runs**, compared to the DEM through the metrics of [14](14_dataset_runs_and_recording.md). Every target run is seeded with its own frames 126-140 (6.30-7.00 s); prediction starts at 7.05 s |
+| D4 | Target runs per trained model | (a) the training run itself after the window (Kishida case 1); (b) the other four RMIC runs (replicate check); (c) the five SIC runs (Kishida case 2). Horizons: RMIC 13 s (260 steps), SIC 78 s (1,560 steps) |
+| D5 | Which RMIC run trains | **One model per RMIC seed** (5 models, each trained on one run like Kishida) *(to confirm)*. The spread over the 5 models is compared with the DEM replicate scatter ([16](16_validation_checks.md)) |
+| D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample |
+| D7 | Features and target | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1) with Delta t_RNN = the frame interval |
+| D8 | Scaling | **Fixed geometric scaling, nothing fitted:** `(x, y, z - 0.3 m) / R` with R = 5.355 m (inside liners), `r / r_ball`. Same constants for every run; inverted on the model output *(to confirm; alternative: per-axis standardisation)* |
+| D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate"; a failing run is refused, not repaired |
+| D10 | Outputs | One processed dataset per trained model (training arrays + validation split + a manifest); target runs are referenced, not copied; every processed folder gets a row in `docs/data_provenance.md` |
+
+## Evidence
+
+| Source | What it says | Where | Verified |
+|---|---|---|---|
+| Kishida 2025 | Table 2, initial particle positions used in each step (surrogate modelling / prediction): case 1 RM / RM, case 2 RM / S, case 3 S / RM, case 4 S / S | §3, Table 2, PDF p6 | Yes |
+| Kishida 2025 | Case 2: "the RNNSR trained on data initiated from RM-IC could predict the change in the mixing index under S-IC"; "The results from 4 to 20 s were predicted" | §4.2, PDF p9 | Yes |
+| Kishida 2025 | Case 3: "the RNNSR constructed based on the data initiated from S-IC could not predict the mixing and segregation initiated from RM-IC. This result was attributed to the uniformity of the spatial arrangement of large and small particles in the training data" | §4.2, PDF p10 | Yes |
+| Kishida 2025 | Case 4 (S-IC in both steps) "significantly deviated from those of the DEM simulation, even though the data was continuous between training and prediction ... it was found that uniformly distributed training data is necessary for accurate prediction" | §4.2, PDF p10 | Yes |
+| Kishida 2025 | Training data: frames every 0.05 s "between 3.0 and 4.0 s (20 frames), in which the quasi-steady state of particle kinetic energy was ensured. Subsequently, the time-series data for 15 frames were input into the RNN"; "Typical settings were employed for the RNN training" | §3, PDF p6 | Yes |
+| Kishida 2025 | Table 1: GRU, dense tanh, dense linear; n = 15; Adam (learning rate 0.01); He initialisation; MSE loss; 20 epochs; batch 500 | §3, Table 1, PDF p6 | Yes |
+| Kishida 2025 | Eq. 1: the local mean component is the position minus v_i Delta t_RNN; Delta t_RNN "was optimized according to a criterion reported in a previous study [37]" | §2.1, §3, PDF p3, p6 | Yes |
+| Kishida 2025 | Fig. 5: input matrix of local mean positions and particle size over N particles and n frames | §2.3, PDF p5 | Yes |
+| Kishida 2025 SM | Fig. S2: "training and test loss values over epochs at the Step 3 in case 1" (how the test set was drawn is not stated) | PDF p2 | Yes |
+| Kishida 2025 | Data scaling / normalisation: not mentioned | whole paper | Yes (text search) |
+
+## Current state
+
+| Where | What |
+|---|---|
+| `data_processing/run_data_processing.py` | `process_frames`: CSV -> parquet plus a radius-count report. The conversion is now done by `pm-dem-sm dem-sim` at the end of every run (C14-4), so this stage only duplicates it |
+| `data_processing/integrity.py` | Particle counts per radius per file; no id, time, finiteness or geometry checks |
+| `data_processing/frames.py` | Loads one frames directory, sorted by id, into `(T, N, 3)` / `(T, N, 1)` arrays |
+| `data_processing/dataset.py:26` | `build_supervised_dataset`: all windows of `frames_in` frames -> next position; samples are (particle, window start) pairs |
+| `data_processing/dataset.py:48` | `train_test_split`: random shuffle over **samples**; the 5 overlapping windows of one particle land on both sides |
+| `model/training.py:34-35` | Trains on one directory, `config.train_data_dir` (a copy of the window frames) |
+| `config.py:45, 398-399` | Defaults still point to the pre-calibration `sic_dataset_20s_dt0p0001_parquet` and its 3-4 s training copy |
+| `config.py:213, 218-219` | `start_frame` 126, `dt0` 7.05, `dt_step` 0.05 (C14-5); `configs/pipeline_example.json` keeps 66 / 4.05 |
+| -- | No scaling anywhere: the GRU sees positions in metres |
+| Data | RMIC s1-5: 400 frames (20 s); SIC s0-4: 1,700 frames (85 s); frame interval 0.050025 s (`frames_index.csv`); columns `id, x, y, z, r, m, vx, vy, vz` float32; 20,707 particles (3,437 balls r = 0.06985 m, 17,270 rocks r = 0.034925 m), same id set in the first and last frame (checked on rmic_s1, sic_s0) |
+
+## Analysis
+
+### Why RMIC trains and SIC only tests (D1)
+
+Kishida's four cases separate the initial condition used to build the
+surrogate from the one it predicts. Only RM-IC training works: S-IC
+training fails even on S-IC itself (case 4), because a segregated charge
+never shows the model large particles in the regions they will later
+reach. The SAG_A SIC charge is still mixing at 85 s (Lacey 0.92,
+[14](14_dataset_runs_and_recording.md)), so a 1 s SIC window would
+be even more one-sided than Kishida's. Training on SIC is therefore not
+offered; the SIC runs give the case-2 test, which is also the
+practically interesting one (predict a different start from the same
+trained surrogate).
+
+### Testing on whole runs (D3, D4)
+
+The extended-RNNSR is judged by what it predicts over the rest of a run
+(Lacey index, radial segregation, velocity distribution, granular
+temperature, computing speed), not by its one-step loss. The test data
+are therefore **runs**, never samples: the DEM frames after 7.0 s of each
+target run. Seeding every target at the same time as the training window
+follows Kishida (training 3-4 s, every prediction from 4 s).
+
+The five replicates (different random packings, everything else equal)
+let the test say more than Kishida's single run per case could:
+
+- (a) own run: the closest analogue of case 1;
+- (b) other RMIC runs: does the surrogate learn the mill, or one packing?
+  The answer should be the same as (a) within the DEM replicate scatter;
+- (c) SIC runs: case 2, five times.
+
+With one model per RMIC seed (D5) the training costs little (5 x
+103,535 samples, 20 epochs) and every metric gets a spread over models to
+set against the spread over DEM replicates (Lacey +-0.0013, toe +-0.19
+deg, [16](16_validation_checks.md)): the surrogate cannot be expected to
+agree with the DEM better than two DEM replicates agree with each other.
+The alternative is a single model on one seed (cheaper to report, but
+the result could depend on that seed); a pooled model trained on several
+RMIC windows is an extension beyond Kishida, kept as an open item.
+
+### Validation split by particle (D6)
+
+A sample is one particle's 15-frame window. Within the 20-frame training
+window each particle gives 5 windows that share 14 of their 15 frames, so
+a random split by sample puts nearly identical sequences on both sides
+and the validation loss measures memorisation, not generalisation. The
+GRU predicts each particle from its own history only, so holding out
+**particles** gives an independent validation set inside the same window.
+Stratifying by species keeps 344 of the 3,437 balls (the minority
+species, 17 % of the particles) in validation. This loss is used only to
+monitor training and choose hyperparameters; it never replaces D3.
+
+### Scaling (D8)
+
+The GRU (tanh dense layer, He initialisation, Table 1) works best with
+inputs of order one, and the loss is MSE. In metres the SAG_A charge
+spans x in +-4.9 m, y in -5.3 to -1.8 m and z in 0.035-0.565 m (0.6 m
+slice), against Kishida's laboratory drum (loss values ~1e-4,
+Fig. S2). Two options:
+
+| | Geometric (proposed) | Per-axis standardisation |
+|---|---|---|
+| Transform | `(x, y, z - 0.3) / 5.355 m`, `r / 0.06985 m` | `(c - mean_c) / std_c` fitted on the training window |
+| Range | x, y in [-1, 1]; z in +-0.05; r 0.5 / 1 | each axis ~N(0, 1) |
+| Loss means | squared **physical** distance / R^2: the error that the metrics see | each axis equally important: a z error weighs (2.34 / 0.17)^2 ~ 185 times more than the same physical error in x |
+| Fitted on data | No: constants of the mill, identical for every run, no leakage possible | Yes: must be fitted on the training run only, saved with the model and reused for every target |
+
+The result metrics are radial (x-y plane, metres) and Lacey on 0.3 m
+cells with only two cells across z, so a loss in physical distance is the
+consistent choice. Per-axis standardisation stays the fallback if the
+pilot shows the GRU under-resolving z (for example particles drifting
+through the end walls).
+
+### Features, Eq. 1 and Delta t_RNN (D7)
+
+`x, y, z, r` with the Eq. 1 conversion, as Kishida. `r` takes only two
+values; scaled it is a species flag (0.5 / 1). Delta t_RNN is the frame
+interval: the exact value 0.050025 s from `frames_index.csv` (the
+recording rounds to whole DEM steps), not the nominal 0.05 s; the
+difference (0.05 %) is negligible but costs nothing to get right.
+Larger Delta t_RNN (0.10, 0.15 s) are possible by taking every 2nd or 3rd
+frame; Kishida chose theirs by the criterion of their ref. [37], which is
+not yet in Zotero (open item).
+
+Scale of one step at SAG_A: at 6.3 s the median particle speed is
+4.1 m/s (P99 10.4 m/s), i.e. 0.20 m (1.5 ball diameters) per 0.05 s step,
+0.52 m at P99.
+
+### Integrity gate (D9)
+
+Most checks already ran in the DEM validation (V6 counts, V14 escapes,
+V7 quasi-steady time). Processing repeats the cheap ones on what it
+actually reads, because the arrays are indexed by particle id and one
+missing or extra particle would shift every row:
+
+| Check | Criterion |
+|---|---|
+| Run validation | `validation.json` all pass; scenario `dataset`; material-set id equal across all runs used together |
+| Frames | count = duration / interval (400 RMIC, 1,700 SIC); intervals from `frames_index.csv` uniform within 1e-6 s |
+| Particles | same id set in every frame used; 3,437 balls + 17,270 rocks; exactly two radii |
+| Values | all finite; every centre inside the shell (distance from the axis < R) and between the end walls |
+| Window | the training window starts after the run's V7 quasi-steady time |
+
+### Outputs (D10)
+
+Per trained model: training and validation arrays (already scaled), the
+particle ids on each side of the split, and a manifest: source run and
+its commit / material-set id, frames and times used, Delta t_RNN,
+`frames_in`, scaling constants, split seed, the processing commit. Target
+runs are referenced by path (an 85 s SIC run is 1.4 GB of frames; no
+copies). The separate `train_data_dir` copy of the window frames is then
+unnecessary.
+
+## Verdict and how to defend it
+
+"The surrogate is trained, as in Kishida et al. (2025), on one second of
+one DEM run started from the randomly mixed condition (the authors show
+that segregated training data fails, cases 3-4), taken after the
+quasi-steady state. It is tested on whole runs: the rest of its own run,
+four replicate runs of the same condition and five runs from the
+segregated condition (their case 2), each seeded with its own DEM frames
+at the same time. Training is repeated on each of the five replicates, so
+the agreement with the DEM can be set against the DEM's own run-to-run
+scatter. Validation during training holds out whole particles, because
+the overlapping windows of one particle are nearly identical. Positions
+are scaled by the mill radius, a fixed constant, so that the training loss
+is a physical distance and no statistic of the test data enters the
+model."
+
+## Open items / validation
+
+- **Window length in revolutions.** 1 s is 0.16 revolutions at 9.5 rpm
+  against Kishida's 0.25 at 15 rpm (15 input frames: 0.12 vs 0.19 rev).
+  Run durations were scaled by revolutions ([14](14_dataset_runs_and_recording.md)), the window was not;
+  0.25 rev would be ~32 frames. To settle with the model topic or by a
+  pilot comparison.
+- **Delta t_RNN criterion:** add Kishida et al. 2025, *Optimizing
+  data-sampling period in a machine learning-based surrogate model for
+  powder mixing simulations*, Powder Technol. 452, 120584
+  (10.1016/j.powtec.2024.120584) to Zotero and apply its criterion.
+- **SIC seed time.** Three SIC seeds (s1, s3, s4) reach quasi-steady
+  kinetic energy at 7.0 s, the end of the seed window; power and charge
+  angle keep drifting until 31-82 s while the charge mixes. Kishida seeds
+  S-IC at the training time; keep that, or seed SIC later (e.g. 10 s) and
+  report both.
+- **Pooled training** (several RMIC windows in one model): an extension
+  beyond Kishida; only if the single-run models disagree across seeds.
+- Acceptance criteria for the predictions (per metric, against the
+  replicate scatter): next topic.
+
+## Pending code changes
+
+| ID | Change | Current code | When |
+|---|---|---|---|
+| C17-1 | Integrity gate (D9) per run, refusing failing runs | `integrity.py` counts radii only | First |
+| C17-2 | Run-based configuration: training run + window, list of target runs + seed frames, replacing `data_dir` / `train_data_dir` | one directory each (`config.py:398-399`) | With C17-5 |
+| C17-3 | Geometric scaling module (forward / inverse, constants from the mill config), used in training and prediction, saved with the model | none | Before training |
+| C17-4 | Validation split by particle, stratified by species | `dataset.py:48` splits by sample | Before training |
+| C17-5 | Processed-dataset writer with manifest (D10) and a `data_provenance.md` row | none | Before training |
+| C17-6 | Delta t_RNN from `frames_index.csv` (checked uniform) instead of the nominal `dt_step` | `config.py:219` | With C17-1 |
+| C17-7 | Production configs (RMIC / SIC targets) replacing the pre-calibration defaults; drop the duplicate CSV -> parquet stage | `config.py:45`, `pipeline_example.json` | Last |
