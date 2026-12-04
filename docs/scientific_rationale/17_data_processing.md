@@ -21,7 +21,7 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | D11 | Replicate spread and choice of run | Before any training, from the DEM metrics already stored per run (`analysis/lacey.csv`, `analysis/radial_fraction.parquet`): the run closest to the five-run mean **within the training window 6.0-7.6 s** (rule in Analysis) is the training and prediction run, so no test-period data enters the choice; the five-run spread from 7.65 s on is the evaluation band (decided 2026-12-04) |
 | D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 17 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample, not by time (decided 2026-12-04) |
 | D7 | Features and target | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1) with Delta t_RNN = the frame interval |
-| D8 | Scaling | **Geometric scaling, nothing fitted from particle data:** `(x, y, z - depth/2) / R`, `r / r_large`, with R = half the diameter inside liners, `depth` and `r_large` **read from the run's scenario / manifest** (SAG_A: R = 5.355 m, depth 0.6 m, r_large 0.06985 m), never written in the code; saved with the model and inverted on its output *(to confirm; alternative: per-axis standardisation)* |
+| D8 | Scaling | **Geometric scaling, nothing fitted from particle data:** `(x, y, z - depth/2) / R`, `r / r_large`, with R = half the diameter inside liners, `depth` and `r_large` **read from the run's scenario / manifest** (SAG_A: R = 5.355 m, depth 0.6 m, r_large 0.06985 m), never written in the code; saved with the model and inverted on its output. Per-axis standardisation rejected (decided 2026-12-04) |
 | D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate"; a failing run is refused, not repaired |
 | D10 | Outputs | One processed dataset per trained model (training arrays + validation split + a manifest); target runs are referenced, not copied; every processed folder gets a row in `docs/data_provenance.md` |
 
@@ -239,7 +239,8 @@ Fig. S2). Scaling also sets how much an error in each direction costs,
 because the MSE is computed in scaled units. Two options; spreads
 measured over the training window (frames 121-152):
 
-| | Geometric (proposed) | Per-axis standardisation |
+
+| | Geometric (decided) | Per-axis standardisation (rejected) |
 |---|---|---|
 | Transform | `(x, y, z - depth/2) / R`, `r / r_large` (SAG_A: R 5.355 m, depth 0.6 m, r_large 0.06985 m) | `(c - mean_c) / std_c` fitted on the training window (RMIC s1: mean x 2.46, y -1.70, z 0.30 m; std 1.85, 2.42, 0.19 m) |
 | Range | x, y in [-1, 1]; z in +-0.05; r 0.5 / 1 | each axis ~N(0, 1) |
@@ -262,8 +263,23 @@ The result metrics are radial (x-y plane, metres) and Lacey on 0.3 m
 cells with only two cells across z, so a loss in physical distance is the
 consistent choice. Its risk is that z errors are cheap, so particles may
 drift through the end walls over a long prediction; the walls are a hard
-limit that the prediction loop can enforce (model topic). Per-axis
-standardisation stays the fallback if the pilot shows z drift even so.
+limit that the prediction loop enforces (model topic). Per-axis
+standardisation is not kept as a fallback: its cure for z drift (a loss
+dominated by z, unequal x and y) is worse than the drift, which the walls
+bound anyway.
+
+**How z is scaled.** All three axes are divided by the **same** length R:
+the transform is a change of unit from metres to mill radii, so
+distances, angles and directions keep their meaning (1 cm = 0.0019 in
+every direction). Only the origin differs: x and y are already measured
+from the mill axis, while z is measured from one end wall, so depth/2
+(0.3 m) is subtracted to centre the slice on 0. The shift does not
+change any error (differences are unaffected); it only makes the inputs
+symmetric around 0 for the tanh layers. The slice is thin compared with
+the radius, so z spans only +-0.05 (0.267 / 5.355): that is the true
+geometry, not a loss of information (float32 resolves ~1e-7 at that
+size, a micrometre), and the GRU's input weights scale to whatever range
+an input has.
 
 ### Features, Eq. 1 and Delta t_RNN (D7)
 
