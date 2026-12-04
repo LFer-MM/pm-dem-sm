@@ -18,8 +18,8 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | D3 | Unit of testing | **Whole runs**, compared to the DEM through the metrics of [14](14_dataset_runs_and_recording.md). Every target run is seeded with its own frames 126-140 (6.30-7.00 s); prediction starts at 7.05 s and then runs on its own output |
 | D4 | Predictions and reference | **Four predictions**, one per case: each model predicts the chosen run of each initial condition, seeded from that run's frames 126-140. Each prediction is judged against the **mean +- spread of the five DEM replicates** of the target condition (Kishida: one DEM run). Horizons: RMIC 13 s (260 steps), SIC 78 s (1,560 steps) (decided 2026-12-04) |
 | D5 | Which runs train | **One model per initial condition** (2 models, as Kishida), trained on **the most representative replicate** (D11), not one model per seed (decided 2026-12-04). Datasets are never averaged: particles of different packings do not correspond |
-| D11 | Replicate spread and choice of run | Before any training, from the DEM metrics already stored per run (`analysis/lacey.csv`, `analysis/radial_fraction.parquet`): the spread of the five replicates over time per condition (the evaluation band), and the run closest to the five-run mean (rule in Analysis) is the training and prediction run. Uses DEM data only |
-| D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample |
+| D11 | Replicate spread and choice of run | Before any training, from the DEM metrics already stored per run (`analysis/lacey.csv`, `analysis/radial_fraction.parquet`): the run closest to the five-run mean **within the training window 6.05-7.00 s** (rule in Analysis) is the training and prediction run, so no test-period data enters the choice; the five-run spread from 7.05 s on is the evaluation band (decided 2026-12-04) |
+| D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample, not by time (decided 2026-12-04) |
 | D7 | Features and target | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1) with Delta t_RNN = the frame interval |
 | D8 | Scaling | **Fixed geometric scaling, nothing fitted:** `(x, y, z - 0.3 m) / R` with R = 5.355 m (inside liners), `r / r_ball`. Same constants for every run; inverted on the model output *(to confirm; alternative: per-axis standardisation)* |
 | D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate"; a failing run is refused, not repaired |
@@ -115,14 +115,23 @@ The run is fixed **before any training, from DEM data only**, so it
 cannot be suspected of being the run that made the surrogate look good.
 The metrics are those the DEM stage already wrote for every run (C14-3),
 so the choice reads existing files; no step is repeated. Rule, per
-initial condition, over the prediction period (7.05 s to the end):
+initial condition, over the **training window only** (frames 121-140,
+6.05-7.00 s), so that nothing from the test period (7.05 s on) enters a
+data choice:
 
 1. Lacey: RMS deviation of the run's curve from the five-run mean curve,
    divided by the mean of that RMS over the five runs.
 2. Radial profile (`layer` = all): the same on the large-particle
-   fraction, averaged over the last 5 s of the run.
+   fraction, averaged over the window.
 3. The run with the smallest sum of (1) and (2) is chosen; a tie goes to
    the lower seed.
+
+For RMIC the five runs are nearly identical in this window (Lacey
+0.997-0.998), so the choice is close to arbitrary and harmless; for SIC
+(Lacey ~0.83, still mixing) it avoids training on an atypical run. A rule
+over the whole run was considered and rejected: the model would still
+never see the test period, but the test period would have influenced a
+data choice.
 
 The same files give the evaluation band (five-run mean +- spread of each
 metric over time). If one condition's spread is large compared with its
@@ -138,15 +147,36 @@ different-seed spread, which is small.
 
 ### Validation split by particle (D6)
 
-A sample is one particle's 15-frame window. Within the 20-frame training
-window each particle gives 5 windows that share 14 of their 15 frames, so
-a random split by sample puts nearly identical sequences on both sides
-and the validation loss measures memorisation, not generalisation. The
-GRU predicts each particle from its own history only, so holding out
-**particles** gives an independent validation set inside the same window.
-Stratifying by species keeps 344 of the 3,437 balls (the minority
-species, 17 % of the particles) in validation. This loss is used only to
-monitor training and choose hyperparameters; it never replaces D3.
+The GRU predicts each particle from **its own** last 15 positions and
+radius; it never sees neighbours. The training window therefore holds
+20,707 short time series (one per particle, 20 frames), and a sample is
+"15 frames of one particle -> its 16th"; each particle gives 5 samples
+sharing 14 of their 15 frames. Holding out particles holds out **whole
+series**, the usual split for data made of many parallel series:
+
+| Split | Problem |
+|---|---|
+| Random samples (current code) | a particle's near-identical windows land on both sides: the validation loss measures memorisation |
+| By time inside the window (4 windows train, the last validates) | the held-out window shares 14 frames with the last training one; leaks almost as much, and only tests one step ahead |
+| **By particle (decided)** | every frame of a validation particle is unseen in training |
+
+Stratifying by species keeps 344 of the 3,437 balls (17 % of the
+particles) in validation. Neighbouring particles move together, so even
+this loss is somewhat optimistic; it is used only to monitor training
+(over-fitting, epochs, hyperparameters). The forward-in-time question is
+answered by the evaluation (D3: hundreds to thousands of steps on the
+model's own output), never by this loss.
+
+**Why 10 % and not 20-25 %.** The 0.1 is the code's existing default
+(`config.py:181`); Kishida do not state theirs. It is kept because it
+holds up: the classic 70/30-80/20 splits come from small datasets in
+which the held-out part *is* the verdict and must be large; here the
+verdict is D3 and validation only has to give a stable loss. 10 % is
+2,071 particles (344 balls), about 10,000 samples, enough for a stable
+mean squared error, while the training set, which is only 1 s of one run,
+keeps 90 % of the trajectories. 20 % would also work (4,141 particles,
+687 balls) at 11 % fewer training trajectories. Change to 20 % if the
+pilot shows the ball-only validation loss too noisy to read.
 
 ### Scaling (D8)
 
@@ -257,6 +287,7 @@ model."
 | ID | Change | Current code | When |
 |---|---|---|---|
 | C17-1 | Integrity gate (D9) per run, refusing failing runs | `integrity.py` counts radii only | First |
+| C17-9 | One shared definition of the DEM and prediction metrics: `simulation/postprocess.py` (radial bins 0 to R = 5.355 m; Lacey 0.3 m / 15 written in the function) and `metrics/run_metrics.py` (radial bins 0 to the largest distance in the first frame, `segregation_profile.py:24`; Lacey from `config.metrics`) must use the same bins (0 to R) and cell settings, so the DEM band and the predictions are compared bin by bin | two drivers, different radial edges | Before C17-8 |
 | C17-8 | Replicate spread report and choice of run (D11): band per condition and metric, the chosen seed with its scores, written to the processed-data manifest | none | After C17-1, before training |
 | C17-2 | Run-based configuration: training run + window, list of target runs + seed frames, replacing `data_dir` / `train_data_dir` | one directory each (`config.py:398-399`) | With C17-5 |
 | C17-3 | Geometric scaling module (forward / inverse, constants from the mill config), used in training and prediction, saved with the model | none | Before training |
