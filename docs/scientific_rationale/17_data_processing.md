@@ -242,7 +242,7 @@ measured over the training window (frames 121-152):
 | | Geometric (proposed) | Per-axis standardisation |
 |---|---|---|
 | Transform | `(x, y, z - depth/2) / R`, `r / r_large` (SAG_A: R 5.355 m, depth 0.6 m, r_large 0.06985 m) | `(c - mean_c) / std_c` fitted on the training window (RMIC s1: mean x 2.46, y -1.70, z 0.30 m; std 1.85, 2.42, 0.19 m) |
-| Range | x, y in [-1, 1]; z in +-0.06; r 0.5 / 1 | each axis ~N(0, 1) |
+| Range | x, y in [-1, 1]; z in +-0.05; r 0.5 / 1 | each axis ~N(0, 1) |
 | Cost of a 1 cm error, relative to x | the same in x, y and z: the loss is the squared **physical** distance / R^2, the error the metrics see | y 0.6 x (SIC s0: 0.4 x), z **96 x** (SIC s0: 75 x): the loss is dominated by z, and horizontal and vertical errors differ for no physical reason (the charge circulates through both) |
 | Constants | the mill's dimensions, read from the scenario; identical for every run of that mill; no leakage possible | depend on the run (SIC s0's window: mean x 3.29 m, std 1.50 / 2.26 / 0.17 m); fitted on the training run only, saved with the model and reused for every target, including the other condition |
 
