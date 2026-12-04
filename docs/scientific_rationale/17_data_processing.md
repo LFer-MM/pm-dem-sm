@@ -13,11 +13,11 @@ fixes **which data the model sees, in what form, and which data judges it**.
 
 | # | Item | Value |
 |---|---|---|
-| D1 | Source of training data | **RMIC datasets only** (seeds 1-5). SIC runs are never trained on; they are prediction targets only (Kishida 2025 cases 3-4 failed when training on S-IC) |
-| D2 | Training window | The **20 frames 121-140 (6.05-7.00 s)** of one RMIC run, after its quasi-steady state (C14-5); `frames_in` 15 gives 5 windows per particle, 103,535 samples |
-| D3 | Unit of testing | **Whole runs**, compared to the DEM through the metrics of [14](14_dataset_runs_and_recording.md). Every target run is seeded with its own frames 126-140 (6.30-7.00 s); prediction starts at 7.05 s |
-| D4 | Target runs per trained model | (a) the training run itself after the window (Kishida case 1); (b) the other four RMIC runs (replicate check); (c) the five SIC runs (Kishida case 2). Horizons: RMIC 13 s (260 steps), SIC 78 s (1,560 steps) |
-| D5 | Which RMIC run trains | **One model per RMIC seed** (5 models, each trained on one run like Kishida) *(to confirm)*. The spread over the 5 models is compared with the DEM replicate scatter ([16](16_validation_checks.md)) |
+| D1 | Source of training data | **Both initial conditions, Kishida's four cases** (decided 2026-12-04): an RMIC-trained model (the main surrogate) and an SIC-trained model, each predicting RMIC and SIC runs. SIC training is a **planned test of Kishida's requirement** that training data be uniformly mixed (their cases 3-4 failed); expected result, stated before running: the SIC-trained model fails |
+| D2 | Training window | The **20 frames 121-140 (6.05-7.00 s)** of one run, after its quasi-steady state (C14-5), the same window for both initial conditions (Kishida: 3-4 s for both); `frames_in` 15 gives 5 windows per particle, 103,535 samples |
+| D3 | Unit of testing | **Whole runs**, compared to the DEM through the metrics of [14](14_dataset_runs_and_recording.md). Every target run is seeded with its own frames 126-140 (6.30-7.00 s); prediction starts at 7.05 s and then runs on its own output |
+| D4 | Target runs per trained model | (a) the training run itself after the window (Kishida cases 1 and 4); (b) the other four runs of the same initial condition (replicate check, **not in Kishida**); (c) the five runs of the other initial condition (Kishida cases 2 and 3). Horizons: RMIC 13 s (260 steps), SIC 78 s (1,560 steps) |
+| D5 | Which runs train | *(next decision)* One model per seed of each initial condition, or one per initial condition. Kishida had one run per initial condition, so any replicate design is our addition |
 | D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample |
 | D7 | Features and target | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1) with Delta t_RNN = the frame interval |
 | D8 | Scaling | **Fixed geometric scaling, nothing fitted:** `(x, y, z - 0.3 m) / R` with R = 5.355 m (inside liners), `r / r_ball`. Same constants for every run; inverted on the model output *(to confirm; alternative: per-axis standardisation)* |
@@ -29,6 +29,10 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | Source | What it says | Where | Verified |
 |---|---|---|---|
 | Kishida 2025 | Table 2, initial particle positions used in each step (surrogate modelling / prediction): case 1 RM / RM, case 2 RM / S, case 3 S / RM, case 4 S / S | §3, Table 2, PDF p6 | Yes |
+| Kishida 2025 | One DEM run per initial condition: RM-IC 10 s, S-IC 20 s; no replicate runs mentioned | §3, PDF p6 | Yes (text search) |
+| Kishida 2025 | Case 1: "The results from 4 to 10 s were predicted using the RNNSR", i.e. the rest of the run whose 3-4 s trained it; the prediction is fed back "repeatedly ... until the target prediction time" | §4.1, PDF p7; §2.1, PDF p3 | Yes |
+| Kishida 2025 | Case 4: training and prediction on the S-IC run, "even though the data was continuous between training and prediction" | §4.2, PDF p10 | Yes |
+| Kishida 2025 | "The initial particle position in the prediction corresponds to the target initial condition in the prediction" (that the seed frames are the target run's own frames before 4 s is implied, not stated) | §3, PDF p6-7 | Yes |
 | Kishida 2025 | Case 2: "the RNNSR trained on data initiated from RM-IC could predict the change in the mixing index under S-IC"; "The results from 4 to 20 s were predicted" | §4.2, PDF p9 | Yes |
 | Kishida 2025 | Case 3: "the RNNSR constructed based on the data initiated from S-IC could not predict the mixing and segregation initiated from RM-IC. This result was attributed to the uniformity of the spatial arrangement of large and small particles in the training data" | §4.2, PDF p10 | Yes |
 | Kishida 2025 | Case 4 (S-IC in both steps) "significantly deviated from those of the DEM simulation, even though the data was continuous between training and prediction ... it was found that uniformly distributed training data is necessary for accurate prediction" | §4.2, PDF p10 | Yes |
@@ -56,18 +60,27 @@ fixes **which data the model sees, in what form, and which data judges it**.
 
 ## Analysis
 
-### Why RMIC trains and SIC only tests (D1)
+### All four cases (D1)
 
 Kishida's four cases separate the initial condition used to build the
 surrogate from the one it predicts. Only RM-IC training works: S-IC
 training fails even on S-IC itself (case 4), because a segregated charge
 never shows the model large particles in the regions they will later
-reach. The SAG_A SIC charge is still mixing at 85 s (Lacey 0.92,
-[14](14_dataset_runs_and_recording.md)), so a 1 s SIC window would
-be even more one-sided than Kishida's. Training on SIC is therefore not
-offered; the SIC runs give the case-2 test, which is also the
-practically interesting one (predict a different start from the same
-trained surrogate).
+reach. Their conclusion rests on one run per case in a laboratory drum.
+
+All four cases are repeated here rather than citing the result, for three
+reasons: (1) the SAG_A system differs (industrial scale, steel balls vs
+ore, density ratio 2.75 on top of the 2:1 size ratio), so whether the
+requirement carries over is open; (2) the SIC differs: Kishida segregated
+along the drum axis, SAG_A's SIC puts the rocks at the bottom and the balls
+on top ([13](13_initial_conditions.md)), and by the 6-7 s window it is
+already partly mixed (Lacey ~0.84 at 10 s, [14](14_dataset_runs_and_recording.md)), so the outcome is not
+known in advance; (3) a full 2 x 2 design shows the effect instead of
+citing it. The data exist and training / prediction cost minutes, so the
+cost is the analysis. The RMIC-trained model stays the surrogate whose
+accuracy is reported; the SIC-trained model answers whether Kishida's
+requirement holds here. Expected result recorded before running: it
+fails.
 
 ### Testing on whole runs (D3, D4)
 
@@ -78,22 +91,22 @@ are therefore **runs**, never samples: the DEM frames after 7.0 s of each
 target run. Seeding every target at the same time as the training window
 follows Kishida (training 3-4 s, every prediction from 4 s).
 
-The five replicates (different random packings, everything else equal)
-let the test say more than Kishida's single run per case could:
+The five replicates per initial condition (different random packings,
+everything else equal) let the test say more than Kishida's single run
+per case could:
 
-- (a) own run: the closest analogue of case 1;
-- (b) other RMIC runs: does the surrogate learn the mill, or one packing?
-  The answer should be the same as (a) within the DEM replicate scatter;
-- (c) SIC runs: case 2, five times.
+- (a) own run: Kishida cases 1 / 4;
+- (b) other runs of the same initial condition (our addition): does the
+  surrogate learn the mill, or one packing? The answer should be the same
+  as (a) within the DEM replicate scatter;
+- (c) runs of the other initial condition: Kishida cases 2 / 3, five times.
 
-With one model per RMIC seed (D5) the training costs little (5 x
-103,535 samples, 20 epochs) and every metric gets a spread over models to
-set against the spread over DEM replicates (Lacey +-0.0013, toe +-0.19
-deg, [16](16_validation_checks.md)): the surrogate cannot be expected to
-agree with the DEM better than two DEM replicates agree with each other.
-The alternative is a single model on one seed (cheaper to report, but
-the result could depend on that seed); a pooled model trained on several
-RMIC windows is an extension beyond Kishida, kept as an open item.
+The DEM replicate scatter (Lacey +-0.0013, toe +-0.19 deg,
+[16](16_validation_checks.md)) sets the floor: the surrogate cannot be
+expected to agree with the DEM better than two DEM replicates agree with
+each other. How many models to train (D5) is the next decision; a pooled
+model trained on several windows is an extension beyond Kishida, kept as
+an open item.
 
 ### Validation split by particle (D6)
 
@@ -170,14 +183,16 @@ unnecessary.
 
 ## Verdict and how to defend it
 
-"The surrogate is trained, as in Kishida et al. (2025), on one second of
-one DEM run started from the randomly mixed condition (the authors show
-that segregated training data fails, cases 3-4), taken after the
-quasi-steady state. It is tested on whole runs: the rest of its own run,
-four replicate runs of the same condition and five runs from the
-segregated condition (their case 2), each seeded with its own DEM frames
-at the same time. Training is repeated on each of the five replicates, so
-the agreement with the DEM can be set against the DEM's own run-to-run
+"As in Kishida et al. (2025), the surrogate is trained on one second of a
+DEM run after the quasi-steady state, and all four of their cases are
+repeated: models trained on the randomly mixed and on the segregated
+condition each predict both. The segregated-trained model tests, in an
+industrial mill with a different segregated start, their finding that
+training data must be uniformly mixed. Every model is tested on whole
+runs (the rest of its own run, the replicate runs of the same condition,
+which the original study did not have, and the runs of the other
+condition), each seeded with its own DEM frames at the same time, so the
+agreement with the DEM can be set against the DEM's own run-to-run
 scatter. Validation during training holds out whole particles, because
 the overlapping windows of one particle are nearly identical. Positions
 are scaled by the mill radius, a fixed constant, so that the training loss
@@ -200,6 +215,9 @@ model."
   angle keep drifting until 31-82 s while the charge mixes. Kishida seeds
   S-IC at the training time; keep that, or seed SIC later (e.g. 10 s) and
   report both.
+- **Late SIC window (optional):** an SIC model trained on 80-85 s
+  (Lacey ~0.92). If it works, the requirement is about how mixed the
+  training window is, not about which initial condition it came from.
 - **Pooled training** (several RMIC windows in one model): an extension
   beyond Kishida; only if the single-run models disagree across seeds.
 - Acceptance criteria for the predictions (per metric, against the
