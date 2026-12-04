@@ -14,12 +14,12 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | # | Item | Value |
 |---|---|---|
 | D1 | Source of training data | **Both initial conditions, Kishida's four cases** (decided 2026-12-04): an RMIC-trained model (the main surrogate) and an SIC-trained model, each predicting RMIC and SIC runs. SIC training is a **planned test of Kishida's requirement** that training data be uniformly mixed (their cases 3-4 failed); expected result, stated before running: the SIC-trained model fails |
-| D2 | Training window | The **20 frames 121-140 (6.05-7.00 s)** of one run, after its quasi-steady state (C14-5), the same window for both initial conditions (Kishida: 3-4 s for both); `frames_in` 15 gives 5 windows per particle, 103,535 samples |
-| D3 | Unit of testing | **Whole runs**, compared to the DEM through the metrics of [14](14_dataset_runs_and_recording.md). Every target run is seeded with its own frames 126-140 (6.30-7.00 s); prediction starts at 7.05 s and then runs on its own output |
-| D4 | Predictions and reference | **Four predictions**, one per case: each model predicts the chosen run of each initial condition, seeded from that run's frames 126-140. Each prediction is judged against the **mean +- spread of the five DEM replicates** of the target condition (Kishida: one DEM run). Horizons: RMIC 13 s (260 steps), SIC 78 s (1,560 steps) (decided 2026-12-04) |
+| D2 | Training window | **0.25 revolutions, as Kishida** (1 s at 15 rpm): 1.579 s at 9.5 rpm, rounded to whole frames = **32 frames, 121-152 (6.0-7.6 s)**, starting at the slowest RMIC quasi-steady time (C14-5); the **same window for both initial conditions** (Kishida: 3-4 s for both); `frames_in` 15 gives 17 windows per particle, 352,019 samples (decided 2026-12-04; replaces C14-5's 1 s window) |
+| D3 | Unit of testing | **Whole runs**, compared to the DEM through the metrics of [14](14_dataset_runs_and_recording.md). Every target run is seeded with its own frames 138-152 (6.90-7.60 s); prediction starts at 7.65 s (frame 153) and then runs on its own output |
+| D4 | Predictions and reference | **Four predictions**, one per case: each model predicts the chosen run of each initial condition, seeded from that run's frames 138-152. Each prediction is judged against the **mean +- spread of the five DEM replicates** of the target condition (Kishida: one DEM run). Horizons: RMIC 12.35 s (247 steps), SIC 77.35 s (1,547 steps) (decided 2026-12-04) |
 | D5 | Which runs train | **One model per initial condition** (2 models, as Kishida), trained on **the most representative replicate** (D11), not one model per seed (decided 2026-12-04). Datasets are never averaged: particles of different packings do not correspond |
-| D11 | Replicate spread and choice of run | Before any training, from the DEM metrics already stored per run (`analysis/lacey.csv`, `analysis/radial_fraction.parquet`): the run closest to the five-run mean **within the training window 6.05-7.00 s** (rule in Analysis) is the training and prediction run, so no test-period data enters the choice; the five-run spread from 7.05 s on is the evaluation band (decided 2026-12-04) |
-| D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample, not by time (decided 2026-12-04) |
+| D11 | Replicate spread and choice of run | Before any training, from the DEM metrics already stored per run (`analysis/lacey.csv`, `analysis/radial_fraction.parquet`): the run closest to the five-run mean **within the training window 6.0-7.6 s** (rule in Analysis) is the training and prediction run, so no test-period data enters the choice; the five-run spread from 7.65 s on is the evaluation band (decided 2026-12-04) |
+| D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 17 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample, not by time (decided 2026-12-04) |
 | D7 | Features and target | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1) with Delta t_RNN = the frame interval |
 | D8 | Scaling | **Fixed geometric scaling, nothing fitted:** `(x, y, z - 0.3 m) / R` with R = 5.355 m (inside liners), `r / r_ball`. Same constants for every run; inverted on the model output *(to confirm; alternative: per-axis standardisation)* |
 | D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate"; a failing run is refused, not repaired |
@@ -109,14 +109,64 @@ to particle *i* of another, so an averaged run has no physics; only
 metrics can be averaged. A pooled model trained on several windows is an
 extension beyond Kishida, kept as an open item.
 
+### Training window: 0.25 revolutions (D2)
+
+Kishida keep the window short for speed, not physics: the total RNNSR
+cost is dominated by the DEM run that supplies the training data (all
+steps 2.5 x faster than the DEM, prediction alone 240 x; Fig. 15, PDF
+p11). At SAG_A the DEM must run to ~6 s anyway (start-up from rest,
+C14-5), so a longer window costs little: 7.6 s of DEM instead of 7.0 s
+(+9 %). What limits a 1 s window here is the mill: 1 s is 0.25
+revolutions of Kishida's drum but only 0.16 of SAG_A, so the particles
+cover less of their circulation path. The window is therefore matched in
+**revolutions**, fixed by that rule before any training (choosing the
+length by trying several and keeping the best prediction would tune on
+the test data):
+
+| | Kishida | SAG_A |
+|---|---|---|
+| Speed | 15 rpm | 9.5 rpm |
+| 0.25 revolutions | 1.000 s | 60 / 9.5 / 4 = **1.579 s** |
+| Frames (interval 0.05 / 0.050025 s) | 20 | 1.579 / 0.050025 = 31.56 -> **32** (1.601 s = 0.253 rev, +1.4 %) |
+| Window | 3.0-4.0 s | frames 121-152, **6.0-7.6 s** |
+
+Frames are discrete, so 1.58 s cannot be recorded exactly; 32 frames is
+the nearest whole number (31 frames would be 1.551 s, 0.246 rev, -1.7 %).
+The defence is the rule ("0.25 revolutions, as the reference, to the
+nearest frame"), with both numbers quoted. The 15 input frames
+(`frames_in`) have the same mismatch (0.19 vs 0.12 rev; ~24 frames when
+scaled): a model-architecture choice, left to the model topic.
+
+**Same window for SIC.** Kishida used 3-4 s for both conditions and
+showed the kinetic-energy steady state only for RM-IC (Fig. S1: "under
+randomly mixed initial condition ... after 2.0 second"); their S-IC
+window was never shown steady and its mixing clearly was not (Fig. 13
+segregated at 3-4 s; Fig. 10 Lacey rising until ~10 s). At SAG_A the V7
+times 7.0 s of SIC s1, s3, s4 come from the detector (`checks.py:653`:
+1 s means within 10 % of the mean of the run's **last** second, at 85 s),
+not from a start-up transient. Kinetic energy, 1 s means divided by the
+final level (`mill_log.csv`):
+
+| Run | 4-5 s | 5-6 s | **6-7 s** | 7-8 s | 8-9 s | 9-12 s |
+|---|---|---|---|---|---|---|
+| RMIC s1-s5 | 0.93-0.95 | 1.02-1.04 | **1.05-1.07** | 1.01-1.04 | 1.02-1.03 | 1.02-1.04 |
+| SIC s0-s4 | 0.96-1.00 | 0.96-0.99 | **1.06-1.12** | 1.02-1.08 | 0.96-1.04 | 0.97-1.07 |
+
+Both conditions show the same bump at 6-7 s (about one revolution,
+6.3 s); SIC's is 1-5 points larger and crosses the 10 % line on three
+seeds, and SIC fluctuates about +-5 % throughout while it mixes. Starting
+SIC at 7.0 s would not make its window steady in mixing terms (it mixes
+until 85 s) and would break the shared window, so the same 6.0-7.6 s
+window is used for both, as Kishida did.
+
 ### Choosing the training run (D11)
 
 The run is fixed **before any training, from DEM data only**, so it
 cannot be suspected of being the run that made the surrogate look good.
 The metrics are those the DEM stage already wrote for every run (C14-3),
 so the choice reads existing files; no step is repeated. Rule, per
-initial condition, over the **training window only** (frames 121-140,
-6.05-7.00 s), so that nothing from the test period (7.05 s on) enters a
+initial condition, over the **training window only** (frames 121-152,
+6.0-7.6 s), so that nothing from the test period (7.65 s on) enters a
 data choice:
 
 1. Lacey: RMS deviation of the run's curve from the five-run mean curve,
@@ -149,9 +199,9 @@ different-seed spread, which is small.
 
 The GRU predicts each particle from **its own** last 15 positions and
 radius; it never sees neighbours. The training window therefore holds
-20,707 short time series (one per particle, 20 frames), and a sample is
-"15 frames of one particle -> its 16th"; each particle gives 5 samples
-sharing 14 of their 15 frames. Holding out particles holds out **whole
+20,707 short time series (one per particle, 32 frames), and a sample is
+"15 frames of one particle -> its 16th"; each particle gives 17 samples,
+consecutive ones sharing 14 of their 15 frames. Holding out particles holds out **whole
 series**, the usual split for data made of many parallel series:
 
 | Split | Problem |
@@ -172,11 +222,12 @@ model's own output), never by this loss.
 holds up: the classic 70/30-80/20 splits come from small datasets in
 which the held-out part *is* the verdict and must be large; here the
 verdict is D3 and validation only has to give a stable loss. 10 % is
-2,071 particles (344 balls), about 10,000 samples, enough for a stable
-mean squared error, while the training set, which is only 1 s of one run,
+2,071 particles (344 balls), about 35,000 samples, enough for a stable
+mean squared error, while the training set, which is only 1.6 s of one run,
 keeps 90 % of the trajectories. 20 % would also work (4,141 particles,
-687 balls) at 11 % fewer training trajectories. Change to 20 % if the
-pilot shows the ball-only validation loss too noisy to read.
+687 balls) at 11 % fewer training trajectories. **10 % decided 2026-12-04**;
+change to 20 % only if the pilot shows the ball-only validation loss too
+noisy to read.
 
 ### Scaling (D8)
 
@@ -241,8 +292,10 @@ unnecessary.
 
 ## Verdict and how to defend it
 
-"As in Kishida et al. (2025), the surrogate is trained on one second of a
-DEM run after the quasi-steady state, and all four of their cases are
+"As in Kishida et al. (2025), the surrogate is trained on a quarter of a
+mill revolution of a DEM run after the quasi-steady state (1.6 s at
+9.5 rpm, their 1 s at 15 rpm), with the same window for both initial
+conditions, and all four of their cases are
 repeated: models trained on the randomly mixed and on the segregated
 condition each predict both. The segregated-trained model tests, in an
 industrial mill with a different segregated start, their finding that
@@ -259,20 +312,16 @@ model."
 
 ## Open items / validation
 
-- **Window length in revolutions.** 1 s is 0.16 revolutions at 9.5 rpm
-  against Kishida's 0.25 at 15 rpm (15 input frames: 0.12 vs 0.19 rev).
-  Run durations were scaled by revolutions ([14](14_dataset_runs_and_recording.md)), the window was not;
-  0.25 rev would be ~32 frames. To settle with the model topic or by a
-  pilot comparison.
+- ~~Window length in revolutions.~~ Decided 2026-12-04: 0.25 rev =
+  32 frames, 6.0-7.6 s (Analysis, "Training window"). `frames_in` in
+  revolutions: model topic.
 - **Delta t_RNN criterion:** add Kishida et al. 2025, *Optimizing
   data-sampling period in a machine learning-based surrogate model for
   powder mixing simulations*, Powder Technol. 452, 120584
   (10.1016/j.powtec.2024.120584) to Zotero and apply its criterion.
-- **SIC seed time.** Three SIC seeds (s1, s3, s4) reach quasi-steady
-  kinetic energy at 7.0 s, the end of the seed window; power and charge
-  angle keep drifting until 31-82 s while the charge mixes. Kishida seeds
-  S-IC at the training time; keep that, or seed SIC later (e.g. 10 s) and
-  report both.
+- ~~SIC seed time.~~ Decided 2026-12-04: same window as RMIC (the
+  7.0 s V7 times are a 10 %-tolerance effect of the 6-7 s bump that RMIC
+  shows too; Analysis, "Training window").
 - **Late SIC window (optional):** an SIC model trained on 80-85 s
   (Lacey ~0.92). If it works, the requirement is about how mixed the
   training window is, not about which initial condition it came from.
@@ -294,4 +343,4 @@ model."
 | C17-4 | Validation split by particle, stratified by species | `dataset.py:48` splits by sample | Before training |
 | C17-5 | Processed-dataset writer with manifest (D10) and a `data_provenance.md` row | none | Before training |
 | C17-6 | Delta t_RNN from `frames_index.csv` (checked uniform) instead of the nominal `dt_step` | `config.py:219` | With C17-1 |
-| C17-7 | Production configs (RMIC / SIC targets) replacing the pre-calibration defaults; drop the duplicate CSV -> parquet stage | `config.py:45`, `pipeline_example.json` | Last |
+| C17-7 | Production configs (RMIC / SIC targets) replacing the pre-calibration defaults, with the new window (training frames 121-152, `start_frame` 138, `dt0` 7.65); drop the duplicate CSV -> parquet stage | `config.py:45, 213, 218`, `pipeline_example.json` | Last |
