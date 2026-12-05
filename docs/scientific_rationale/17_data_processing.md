@@ -22,7 +22,7 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample, not by time (decided 2026-12-04) |
 | D7 | Features, target and time step | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1). **Delta t_RNN = 0.150075 s** (every 3rd recorded frame): ref. 37's criterion Delta t_RNN <= 0.04 T with the measured mean trajectory period **T = 4.38 s** (0.04 T = 0.175 s; 0.15 s = 3.4 % of T, inside ref. 37's chosen 2.7-3.85 %) (decided 2026-12-04) |
 | D8 | Scaling | **Geometric scaling, nothing fitted from particle data:** `(x, y, z - depth/2) / R`, `r / r_large`, with R = half the diameter inside liners, `depth` and `r_large` **read from the run's scenario / manifest** (SAG_A: R = 5.355 m, depth 0.6 m, r_large 0.06985 m), never written in the code; saved with the model and inverted on its output. Per-axis standardisation rejected (decided 2026-12-04) |
-| D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate"; a failing run is refused, not repaired |
+| D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate", on **every frame**; a failing run is **refused, not repaired** (decided 2026-12-05) |
 | D10 | Outputs | One processed dataset per trained model (training arrays + validation split + a manifest); target runs are referenced, not copied; every processed folder gets a row in `docs/data_provenance.md` |
 
 ## Evidence
@@ -348,11 +348,20 @@ missing or extra particle would shift every row:
 
 | Check | Criterion |
 |---|---|
-| Run validation | `validation.json` all pass; scenario `dataset`; material-set id equal across all runs used together |
+| Run validation | `validation.json` all pass; scenario `dataset`; material-set id and mill equal across all runs used together |
 | Frames | count = duration / interval (400 RMIC, 1,700 SIC); intervals from `frames_index.csv` uniform within 1e-6 s |
-| Particles | same id set in every frame used; 3,437 balls + 17,270 rocks; exactly two radii |
+| Particles | same id set in every frame; 3,437 balls + 17,270 rocks; exactly two radii |
 | Values | all finite; every centre inside the shell (distance from the axis < R) and between the end walls |
-| Window | the training window starts after the run's V7 quasi-steady time |
+| Window | the training window starts after the slowest **RMIC** quasi-steady time (6.0 s, C14-5), for both conditions. Not each run's own V7 time: that would refuse SIC s1, s3, s4 (V7 7.0 s, a 10 %-tolerance effect; Analysis, "Time step and training window") |
+
+**Every frame**, not only the frames used for training: the evaluation
+band uses every frame from 9.15 s on, and reading ids and positions of
+1,700 frames takes seconds to minutes. **Refused, not repaired:** a
+failure means the DEM run went wrong, and patching it would hide that. A
+refused replicate is left out of the band and reported; with five per
+condition the band survives one loss. If the refused run is the one
+chosen for training (D11), the next-ranked replicate is used and the
+change is recorded in the manifest.
 
 ### Outputs (D10)
 
