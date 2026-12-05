@@ -66,7 +66,7 @@ length only there ([15](15_calibration_targets.md)).
 | 14 | [14_dataset_runs_and_recording.md](14_dataset_runs_and_recording.md) | Record from rest every 0.05 s; RMIC 20 s, SIC 85 s (35 s revolution-matched at first; extended because the SIC mixing levels off only after ~80 s); 5 replicates per IC; Lacey on 0.3 m cubes; radial segregation as result, axial only as end-wall check |
 | 15 | [15_calibration_targets.md](15_calibration_targets.md) | Match SAG_A's bulk toe 213.8 deg (IQR 213.4-214.5) and shoulder 26.6 deg (IQR 26.0-27.3) at Jb 18.8 % / Jc 27.6 % / 9.5 rpm (0 deg at 3 o'clock, CCW), band widened to the replicate scatter if larger; SAG_B-E show these are typical; power only for V4 and V15 |
 | 16 | [16_validation_checks.md](16_validation_checks.md) | Per-run checks (V1-V8, V12-V14, V16, V18, V19) and one-off studies (V9-V11e, V15, V17), mapped to code items |
-| 17 | [17_data_processing.md](17_data_processing.md) | **Proposed 2026-12-03, D1/D4/D5/D11 decided 2026-12-04:** Kishida's four cases with 2 models (RMIC- and SIC-trained, 0.25-revolution window 6.0-7.6 s (32 frames) of the most representative replicate, chosen from the DEM metrics of the training window only), each predicting both conditions, judged against the five-replicate band; validation split by particle (10 %); positions in mill radii, constants read from the run's mill (decided); integrity gate; manifest per processed dataset |
+| 17 | [17_data_processing.md](17_data_processing.md) | **Proposed 2026-12-03, D1/D4/D5/D11 decided 2026-12-04:** Kishida's four cases with 2 models (RMIC- and SIC-trained, Delta t_RNN 0.15 s = 4 % rule of Kishida 2025b on the measured period T = 4.4 s, 20-frame window 6.0-9.0 s of the most representative replicate, chosen from the DEM metrics of the training window only), each predicting both conditions, judged against the five-replicate band; validation split by particle (10 %); positions in mill radii, constants read from the run's mill (decided); integrity gate; manifest per processed dataset |
 
 ## Pending code changes
 
@@ -229,11 +229,12 @@ attachment key.
 
 ### Pending Zotero additions
 
-Kishida, Nakamura, Ohsaki & Watano 2025, *Optimizing data-sampling period
-in a machine learning-based surrogate model for powder mixing simulations*,
-Powder Technol. 452, 120584 (10.1016/j.powtec.2024.120584): Kishida 2025's
-ref. [37], the Delta t_RNN criterion ([17](17_data_processing.md)).
-Otherwise none (all items added and verified 2026-11-04). Cited only **through**
+None. Kishida, Nakamura, Ohsaki & Watano 2025b, *Optimizing data-sampling
+period in a machine learning-based surrogate model for powder mixing
+simulations*, Powder Technol. 452, 120584 (10.1016/j.powtec.2024.120584;
+Kishida 2025's ref. [37], the Delta t_RNN criterion of
+[17](17_data_processing.md)) was added 2026-12-04: PDF `BHKAYBXN`,
+supplementary `2DHA9WMB`; quotes verified. Cited only **through**
 another source (add only to cite them directly): Morrell 1993, PhD thesis,
 University of Queensland, and Morrell 1996a (via Toor et al. 2023 and the
 SMC help file); Burns et al. 2018 (via Toor et al. 2023); Barratt, Brodie &
