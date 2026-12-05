@@ -153,6 +153,20 @@ T = 4.38 s (RMIC, the main training condition) is about 0.7 revolutions
 | Input history (`frames_in` 15) | 15 frames | 2.25 s = 0.51 T |
 | Prediction starts | after the window | 9.15 s (frame 183) |
 
+**Adopted vs derived.** Only Delta t_RNN is derived (from the measured T).
+The 20 training frames (m) and 15 input frames (n, `frames_in`) are
+**adopted constants** of both reference studies (Kishida 2025, §3 and
+Table 1, PDF p6: "Typical settings were employed"; Kishida 2025b, §3,
+PDF p8, kept "regardless of the drum rotation speed", §4.2, PDF p9),
+stated without a derivation or a sensitivity study (probably inherited
+from their first RNNSR papers, refs. [36, 42] of Kishida 2025b, not in
+Zotero). The window (20 Delta t = 3.0 s) and the input history
+(15 Delta t = 2.25 s) follow from them. Defence: "m = 20 and n = 15 as in
+both reference studies, which keep them constant across operating
+conditions and adapt only the time step to the flow"; Kishida 2025b shows
+this holds over a fivefold change of T (10-70 rpm). Varying m or n is a
+model-sensitivity question for the model topic.
+
 The recorded 0.05 s would also satisfy the criterion (1.1 % of T), but
 with 15 input frames the model would see 0.75 s = 0.17 T of each
 trajectory, a nearly straight piece of its loop, against about half a
