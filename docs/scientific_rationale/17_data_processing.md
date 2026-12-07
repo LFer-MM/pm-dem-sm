@@ -22,7 +22,7 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample, not by time (decided 2026-12-04) |
 | D7 | Features, target and time step | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1). **Delta t_RNN = 0.150075 s** (every 3rd recorded frame): ref. 37's criterion Delta t_RNN <= 0.04 T with the measured mean trajectory period **T = 4.38 s** (0.04 T = 0.175 s; 0.15 s = 3.4 % of T, inside ref. 37's chosen 2.7-3.85 %) (decided 2026-12-04) |
 | D8 | Scaling | **Geometric scaling, nothing fitted from particle data:** `(x, y, z - depth/2) / R`, `r / r_large`, with R = half the diameter inside liners, `depth` and `r_large` **read from the run's scenario / manifest** (SAG_A: R = 5.355 m, depth 0.6 m, r_large 0.06985 m), never written in the code; saved with the model and inverted on its output. Per-axis standardisation rejected (decided 2026-12-04) |
-| D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate", on **every frame**; a failing run is **refused, not repaired**; a refused training run stops processing with a report, its replacement (next-ranked, D11) named explicitly; window check strict for RMIC, start-up only for SIC (decided 2026-12-05/06) |
+| D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate", on **every frame**; a failing run is **refused, not repaired**; a refused training run stops processing with a report, its replacement (next-ranked, D11) named explicitly; window placed on all three signals (6.0 s), runs accepted on kinetic energy in both conditions, power and angle recorded (decided 2026-12-05/06) |
 | D10 | Outputs | One processed dataset per trained model (training arrays + validation split + a manifest); target runs are referenced, not copied; every processed folder gets a row in `docs/data_provenance.md` |
 
 ## Evidence
@@ -352,8 +352,21 @@ missing or extra particle would shift every row:
 | Frames | count = duration / interval (400 RMIC, 1,700 SIC); intervals from `frames_index.csv` uniform within 1e-6 s |
 | Particles | same id set in every frame; 3,437 balls + 17,270 rocks; exactly two radii |
 | Values | all finite; every centre inside the shell (distance from the axis < R) and between the end walls |
-| Window, RMIC | all three V7 times (kinetic energy, power, charge angle) <= 6.0 s, the window start (measured: 4 / 4-6 / 5 s on every run) |
-| Window, SIC | **start-up over**: kinetic energy of each second of the window (6-9 s) within 10 % of its 9-14 s level (measured: -3 to +10 %). Power and charge angle are **recorded in the manifest, not used to refuse** (measured: -9 to +11 %, -11 to +6 deg) |
+| Window (both conditions) | **kinetic energy** settled before the window, the criterion of both reference studies: RMIC, V7 kinetic-energy time <= 6.0 s (measured 4 s on every run); SIC, each second of the window (6-9 s) within 10 % of its 9-14 s level (measured -3 to +10 %; SIC's V7 time is taken against its 85 s level, which mixing moves). **Power and charge angle are recorded in the manifest for every run, not used to refuse** (RMIC window: -4 to +5 %, +-1 deg; SIC: -9 to +11 %, -11 to +6 deg) |
+
+**Two roles.** *Placing* the window is a design choice made once from
+the measured RMIC runs: it starts at 6.0 s, after kinetic energy (4 s),
+charge angle (5 s) and drive power (4-6 s) had all settled in every RMIC
+run (C14-5), a conservative margin. *Accepting* a run is a per-run test
+on the reference studies' criterion, kinetic energy, the only signal that
+means the same in both conditions (power and shape drift with SIC's
+mixing). Power does not refuse a run because the placement already covers
+the runs it was measured on, and its record in the manifest makes any
+future exception visible. Thesis wording: "The window starts at 6.0 s,
+after kinetic energy, charge angle and drive power had all reached their
+quasi-steady state in every RMIC run; each run is accepted on the
+criterion of the reference studies, the quasi-steady state of kinetic
+energy, and its power and charge angle in the window are reported."
 
 **Start-up vs mixing.** A run from rest goes through two processes. The
 start-up (seconds) takes the charge from rest to circulation: kinetic
@@ -370,7 +383,7 @@ therefore not steady, and this is stated, not hidden:** it is the
 condition the SIC-trained model is meant to test (cases 3-4; Kishida's
 own S-IC window was never shown steady either), the SIC seed frames
 (cases 2, 4) are only a starting state, and the main surrogate
-(RMIC-trained) passes the strict check. Kinetic energy is the start-up
+(RMIC-trained) is steady on all three signals. Kinetic energy is the start-up
 test, as in both Kishida papers.
 
 **Every frame**, not only the frames used for training: the evaluation
