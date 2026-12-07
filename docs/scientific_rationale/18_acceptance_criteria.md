@@ -183,8 +183,8 @@ requirement."
 |---|---|---|---|
 | C18-1 | Uncapped Lacey: a `clip` option in `lacey_index_for_frame`, off for the bands and the criteria, on for plots and the DEM's V7 check | Done (C18-1/2 commit on branch `topic-18-acceptance`) | Before the bands are rebuilt |
 | C18-2 | Snapshot times per condition (RMIC 15.0 / 19.5 s, SIC 20 / 50 / 81.5 s) in `ProcessingOptions`; radial profiles averaged over the revolution ending at each snapshot in the band; rebuild the bands (uncapped Lacey, snapshot rows) | Done (same commit); bands rebuilt (`docs/data_provenance.md`, K13) | Before any prediction |
-| C18-3 | Criteria evaluator: widened-band comparisons per metric, the pass rules of E4, a verdict per case, every value reported | none | Phase 7 |
-| C18-4 | Predictions with SR seeds 0-4, verdict on seed 0 | one seed (`stochastic_seed`) | Phase 7 |
-| C18-5 | Prediction-side velocity and granular temperature from frames one RNNSR step apart, at the snapshot frames (the metrics stage now uses the last two consecutive frames) | `run_metrics.py` | Phase 7 |
-| C18-6 | Computing speed per E7 (DEM wall times from the manifests, surrogate timing, thread counts) | `metrics/computing_speed.py` takes one DEM reference time | Phase 7 |
-| C18-7 | Bulk toe / shoulder from predicted positions (optional report), reusing `checks.toe_shoulder` | DEM runs only | Phase 7 |
+| C18-3 | Criteria evaluator: widened-band comparisons per metric, the pass rules of E4, a verdict per case, every value reported | Done (`9194ab6`; `metrics/criteria.py`) | Phase 7 |
+| C18-4 | Predictions with SR seeds 0-4, verdict on seed 0 | Done (`5435b52`; `configs/surrogate/`, `scripts/surrogate/run_cases.py`) | Phase 7 |
+| C18-5 | Prediction-side velocity and granular temperature from frames one RNNSR step apart, at the snapshot frames (the metrics stage now uses the last two consecutive frames) | Done in the evaluator (`9194ab6`); `run_metrics.py` unchanged | Phase 7 |
+| C18-6 | Computing speed per E7 (DEM wall times from the manifests, surrogate timing, thread counts) | Done (`9194ab6`): DEM rate from the run's record wall time; the SIC extension to 85 s was not timed, so its DEM time is estimated at the rate of its first 35 s | Phase 7 |
+| C18-7 | Bulk toe / shoulder from predicted positions (optional report), reusing `checks.toe_shoulder` | Done (`9194ab6`) | Phase 7 |

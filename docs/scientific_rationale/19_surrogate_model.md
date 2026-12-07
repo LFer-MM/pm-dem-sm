@@ -132,6 +132,46 @@ the number of corrections is reported. The stochastic term uses the
 reference's cell size in the cross-section and one cell through the thin
 slice, where the measured velocity fluctuations vary by only ~5 %."
 
+## Pilot (2026-12-07): case 1, SR seed 0
+
+Code `5435b52`; the RMIC model (`sag_a_train_rmic_s4`, train seed 0, 20
+epochs, 34 s on CPU; final loss 4.0e-4, validation 3.6e-4 in mill radii^2)
+predicting RMIC s4 from 9.15 s (73 steps, 16 s). Verdict (topic 18):
+**fail** -- radial passes; Lacey (9.6 % of frames inside), speed and
+granular temperature fail. Computing speed: prediction only **341 x**,
+all steps **2.2 x** (Kishida: 240 x and 2.5 x).
+
+| | Pilot (SR on) | Diagnostic: SR off | DEM band |
+|---|---|---|---|
+| Lacey, 9.15 -> 19.95 s | 0.999 -> 0.932 | 1.003 -> 0.785 | 1.009 -> 0.995 |
+| Granular temperature, median at 19.5 s (m^2/s^2) | 0.30 | 0.053 | 0.079 |
+| Mean ball speed at 19.5 s (m/s) | 4.12 | 3.91 | 3.71 |
+| Toe / shoulder (deg), last revolution | 244.0 / 30.6 | -- | 241.0 / 35.7 (target run) |
+| Corrections, liner / end walls (73 steps x 20,707) | 49,856 / 799,801 | 40,859 / 900,540 | -- |
+
+One-step error of the trained GRU on the validation particles (m):
+
+| | x | y | z |
+|---|---|---|---|
+| RMSE | 0.112 | 0.114 | 0.074 |
+| True step (RMS) | 0.434 | 0.549 | 0.069 |
+| Bias per step | -0.020 | +0.017 | +0.027 |
+
+Findings, to discuss with the author before any change:
+
+1. **SR noise too large** (the anticipated open item): with it,
+   granular temperature is ~3.5 x the DEM's; without it, below.
+2. **No skill along the axis:** in z the one-step error equals the step,
+   with a +2.7 cm bias per step that accumulates in the rollout; ~60 % of
+   the particles are put back within the end walls at every step, which
+   would explain Lacey falling (particles piled at a wall).
+3. **The local-mean targets leave the slice:** Eq. 1 subtracts the
+   instantaneous velocity x 0.15 s; with axial velocities up to ~1.8 m/s,
+   19 % of the z targets lie outside the 0.6 m slice (-0.97 to 1.10 m).
+   At this step and slice width the axial local mean is mostly noise.
+4. In x, y the model has skill (error ~a quarter of the step), and the
+   charge shape stays close to the DEM's.
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
@@ -147,10 +187,10 @@ slice, where the measured velocity fluctuations vary by only ~5 %."
 
 | ID | Change | Current code | When |
 |---|---|---|---|
-| C19-1 | Install TensorFlow 2.22.0 / Keras 3.16.0 (CPU); `ml` optional dependency group, `requirements.txt`; test that the network has 1,560 / 315 / 48 parameters | not declared | First |
-| C19-2 | Global defaults `autoregressive` True, `stochastic.enabled` True; docs (`stages/model.rst`, `cli.rst`, `python_pipeline.rst`) and tests updated | both False | Phase 7 |
-| C19-3 | Seed frames converted with Eq. 1 (DEM velocities) before the first step | raw | Phase 7 |
-| C19-4 | Boundary correction against the rotating liner and end walls (radial projection; z), theta(t) from the run's scenario with theta0 / direction fixed against `mill_liner.stl` and checked against `preview_index.csv`; correction counts per step written with the predictions | none | Phase 7 |
-| C19-5 | SR grid anchored to the mill, 0.559 m in x, y and one full-depth cell in z | cubic, data-anchored | Phase 7 |
-| C19-6 | Deterministic training with `train_seed`; SR generator per prediction with `sr_seed`; `dem_seed` / `train_seed` / `sr_seed` in every manifest and file name | `seed`, `stochastic_seed` | Phase 7 |
-| C19-7 | Training reads `samples.npz` / `window.npz` (split by particle, scaled) and saves the model with its `MillScale`; prediction reads the target run's seed frames with stride 3, scales them and inverts the scaling, and refuses a target of another mill (C17-2, C17-3, C17-7 phase 7 parts) | one directory | Phase 7 |
+| C19-1 | Install TensorFlow 2.22.0 / Keras 3.16.0 (CPU); `ml` optional dependency group, `requirements.txt`; test that the network has 1,560 / 315 / 48 parameters | Done (`d9ac112`): counts verified 1,560 / 315 / 48 under Keras 3.16 | First |
+| C19-2 | Global defaults `autoregressive` True, `stochastic.enabled` True; docs (`stages/model.rst`, `cli.rst`, `python_pipeline.rst`) and tests updated | Done (`ba47c43`); Sphinx pages still to update | Phase 7 |
+| C19-3 | Seed frames converted with Eq. 1 (DEM velocities) before the first step | Done (`ba47c43`) | Phase 7 |
+| C19-4 | Boundary correction against the rotating liner and end walls (radial projection; z), theta(t) from the run's scenario with theta0 / direction fixed against `mill_liner.stl` and checked against `preview_index.csv`; correction counts per step written with the predictions | Done (`8d96941`); overlap up to the DEM's 2 % of a diameter tolerated (V3), so DEM frames give 6 (RMIC) / 17 (SIC) corrections over all predicted frames, against > 100,000 with the angle off by 5 deg | Phase 7 |
+| C19-5 | SR grid anchored to the mill, 0.559 m in x, y and one full-depth cell in z | Done (`ba47c43`) | Phase 7 |
+| C19-6 | Deterministic training with `train_seed`; SR generator per prediction with `sr_seed`; `dem_seed` / `train_seed` / `sr_seed` in every manifest and file name | Done (`ba47c43`) | Phase 7 |
+| C19-7 | Training reads `samples.npz` / `window.npz` (split by particle, scaled) and saves the model with its `MillScale`; prediction reads the target run's seed frames with stride 3, scales them and inverts the scaling, and refuses a target of another mill (C17-2, C17-3, C17-7 phase 7 parts) | Done (`ba47c43`, `5435b52`) | Phase 7 |
