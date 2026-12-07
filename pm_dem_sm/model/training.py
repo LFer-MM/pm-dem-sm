@@ -1,39 +1,112 @@
-"""RNNSR training (Step 3): trains the GRU and fits the SR model on the same frames.
+"""RNNSR training (Step 3): trains the GRU and fits the SR model on one processed dataset.
 
-Loads the short-time training frames once and hands them to each half:
-:func:`pm_dem_sm.model.rnn.training.train_and_save_rnn` and
-:func:`pm_dem_sm.model.sr.fitting.fit_and_save_sr`. Both models are saved
-side by side (``<model>.keras`` and ``<model>.sr.npz``), so prediction can
-load the pair instead of refitting.
+Reads a training dataset of the data-processing stage
+(``config.training.dataset_dir``: ``samples.npz``, ``window.npz``,
+``manifest.json``) and writes, side by side, ``<model>.keras`` (the GRU),
+``<model>.history.json``, ``<model>.sr.npz`` (the SR model, fitted on the
+same window's raw positions and DEM velocities on the mill-anchored grid)
+and ``<model>.meta.json``: everything prediction needs (scaling constants,
+time step, frame stride, seed frames) and the provenance (dataset, seeds,
+code commit). Decisions: docs/scientific_rationale/19_surrogate_model.md.
 """
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+import time
+
+import numpy as np
+
 from ..config import ExperimentConfig
-from ..data_processing import frames as data_io
-from .rnn.training import train_and_save_rnn
-from .sr.fitting import fit_and_save_sr
+from ..data_processing.scaling import MillScale
+from ..provenance import provenance, write_json
+from .rnn.training import seed_everything, train_and_save_rnn
+from .sr.fitting import fit_and_save_sr, mill_sr_grid
+
+
+def meta_path_for(model_path) -> Path:
+    """Where the metadata of a saved model lives: ``<model stem>.meta.json``."""
+    return Path(model_path).with_suffix(".meta.json")
+
+
+def load_meta(model_path) -> dict:
+    """Read the metadata written next to a trained model.
+
+    Raises:
+        FileNotFoundError: If the model has no ``.meta.json`` (not trained on
+            a processed dataset).
+    """
+    path = meta_path_for(model_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} not found: train the model on a processed dataset first")
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def train_and_save(config: ExperimentConfig):
-    """Train the GRU and fit the SR model on ``config.train_data_dir``; save both.
-
-    The SR model is fitted on the raw positions and DEM velocities (Eq. 2),
-    the GRU on their local mean components (Eq. 1). The SR model is fitted
-    whether or not ``stochastic.enabled`` is set, so the saved pair is always
-    complete.
+    """Train the GRU and fit the SR model on ``config.training.dataset_dir``; save both.
 
     Args:
-        config: Pipeline settings (train data dir, epochs, batch size, etc.).
+        config: Pipeline settings (``training``, ``stochastic``, ``model_path``).
 
     Returns:
         tuple: ``(model, history)`` -- the trained
         :class:`~pm_dem_sm.model.rnn.model.RNNModel` and the Keras
         ``History`` object.
-    """
-    pos, rad, _ = data_io.load_frames_stacked(config.train_data_dir, config.frame_glob, config.feature_cols)
-    vel = data_io.load_velocities_stacked(config.train_data_dir, config.frame_glob)
 
-    model, history = train_and_save_rnn(pos, rad, vel, config)
-    fit_and_save_sr(pos, vel, config)
+    Raises:
+        ValueError: If ``training.dataset_dir`` is not set.
+    """
+    train = config.training
+    if train.dataset_dir is None:
+        raise ValueError(
+            "training.dataset_dir is not set: point it at a processed training dataset"
+        )
+    ds = Path(train.dataset_dir)
+    manifest = json.loads((ds / "manifest.json").read_text(encoding="utf-8"))
+    t0 = time.perf_counter()
+
+    seed_everything(train.train_seed)
+    with np.load(ds / "samples.npz") as samples:
+        model, history = train_and_save_rnn(samples, config)
+    with np.load(ds / "window.npz") as window:
+        scale = MillScale.from_dict(manifest["mill_scale"])
+        cell, origin = mill_sr_grid(scale.radius_m, scale.depth_m, config)
+        sr = fit_and_save_sr(window["pos"], window["vel"], config, cell, origin)
+
+    losses = {k: [float(v) for v in vals] for k, vals in history.history.items()}
+    meta = {
+        "kind": "rnnsr_model",
+        **provenance(),
+        "train_seconds": time.perf_counter() - t0,
+        "dataset_dir": str(ds),
+        "dataset": {
+            "condition": manifest["condition"],
+            "source_run": manifest["source_run"],
+            "dem_seed": manifest["source_seed"],
+            "code_commit": manifest["code_commit"],
+            "created_utc": manifest["created_utc"],
+        },
+        "mill_scale": manifest["mill_scale"],
+        "time_step": manifest["time_step"],
+        "frames": manifest["frames"],
+        "training": {
+            "train_seed": train.train_seed,
+            "epochs": train.epochs,
+            "batch_size": train.batch_size,
+            "learning_rate": train.learning_rate,
+            "gru_units": train.gru_units,
+            "dense_units": train.dense_units,
+            "final_loss": losses.get("loss", [None])[-1],
+            "final_val_loss": losses.get("val_loss", [None])[-1],
+        },
+        "sr": {
+            "cell_size_m": np.atleast_1d(sr.cell_size).tolist(),
+            "origin_m": np.asarray(sr.origin).tolist(),
+            "cells": len(sr.sigma_by_cell),
+            "min_particles_per_cell": config.stochastic.velocity_min_particles_per_cell,
+        },
+    }
+    write_json(meta_path_for(config.model_path), meta)
+    print(f"Saved model metadata to: {meta_path_for(config.model_path)}")
     return model, history

@@ -35,16 +35,15 @@ condition whose chosen run was refused.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
 from pathlib import Path
 import shutil
-import subprocess
 
 import numpy as np
 import pandas as pd
 
 from ..config import REPO_ROOT, ExperimentConfig
+from ..provenance import provenance, write_json
 from . import bands, integrity, period
 from .dataset import build_supervised_dataset, local_mean_positions, particle_split
 from .scaling import MillScale
@@ -271,7 +270,7 @@ def _write_training(
     manifest = {
         "kind": "training",
         "condition": condition,
-        **_provenance(),
+        **provenance(),
         "source_run": str(run_dir),
         "source_seed": seed,
         "replacement": replacement,
@@ -305,7 +304,7 @@ def _write_training(
             "ids": ids[val_mask].tolist(),
         },
     }
-    _write_json(out / "manifest.json", manifest)
+    write_json(out / "manifest.json", manifest)
     print(f"[{condition}] training dataset: {out} ({X.shape[0]} samples)")
     return out
 
@@ -343,7 +342,7 @@ def _write_band(condition, accepted, refused, plan, scale, config, step, reports
     manifest = {
         "kind": "band",
         "condition": condition,
-        **_provenance(),
+        **provenance(),
         "runs": [str(d) for d in accepted],
         "refused": refused,
         "mill_scale": scale.to_dict(),
@@ -363,7 +362,7 @@ def _write_band(condition, accepted, refused, plan, scale, config, step, reports
         },
         **extra,
     }
-    _write_json(out / "manifest.json", manifest)
+    write_json(out / "manifest.json", manifest)
     print(f"[{condition}] band: {out}")
     return out
 
@@ -390,33 +389,3 @@ def _prepare(path: Path, overwrite: bool) -> Path:
     path.mkdir(parents=True)
     return path
 
-
-def _provenance() -> dict:
-    """Creation time and the processing code's commit."""
-
-    def git(*args):
-        return subprocess.run(
-            ["git", "-C", str(REPO_ROOT), *args], capture_output=True, text=True, check=False
-        ).stdout.strip()
-
-    return {
-        "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "code_commit": git("rev-parse", "HEAD") or None,
-        "code_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
-    }
-
-
-def _write_json(path: Path, data: dict) -> None:
-    """JSON with numpy values converted."""
-    path.write_text(json.dumps(data, indent=2, default=_jsonable), encoding="utf-8")
-
-
-def _jsonable(value):
-    """numpy scalars and arrays -> Python values."""
-    if isinstance(value, np.generic):
-        return value.item()
-    if isinstance(value, np.ndarray):
-        return value.tolist()
-    if isinstance(value, Path):
-        return str(value)
-    raise TypeError(f"not JSON serializable: {type(value).__name__}")

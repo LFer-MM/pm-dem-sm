@@ -1,117 +1,204 @@
-"""RNNSR prediction (Step 4): sliding-window GRU prediction plus the SR model's noise."""
+"""RNNSR prediction (Step 4): the GRU, the SR term and the mill boundary, step by step.
+
+Predicts a DEM run (``config.prediction.target_run``) from its own seed
+frames with a model trained by :func:`pm_dem_sm.model.training.train_and_save`
+(docs/scientific_rationale/19_surrogate_model.md, M2-M5):
+
+0. **Checks**: the target run is the model's mill (scaling constants,
+   :meth:`~pm_dem_sm.data_processing.scaling.MillScale.same_mill`), and the
+   mill-angle formula reproduces the run's recorded angles.
+1. **Seed**: the ``frames_in`` seed frames of the model's frame plan (every
+   ``stride``-th frame, ending at the training window's last frame), read
+   from the target run and converted to local-mean positions with the DEM
+   velocities (Eq. 1, Kishida's Eq. 13), scaled into mill radii.
+2. Each step to the end of the run: the GRU predicts the local mean ``x_bar``
+   (unscaled back to metres); the SR term adds ``v_tilde * Delta t``
+   (Eq. 4, one random generator seeded with ``sr_seed``); particles outside
+   the turning liner or the end walls are moved back inside and counted
+   (:class:`~pm_dem_sm.model.boundary.MillBoundary`); the frame is written
+   with the run's frame number and time; the corrected positions are fed
+   back (autoregressive) -- or, teacher-forced, the DEM frame is.
+
+Writes ``pred_frames/pred_frame_<frame>.parquet`` (``id, x, y, z, r, time``),
+``corrections.csv`` (per step) and ``manifest.json`` under
+``prediction.pred_out_dir``.
+"""
 
 from __future__ import annotations
 
 from collections import deque
-import os
+from pathlib import Path
+import time
 
 import numpy as np
 import pandas as pd
 
-from ..config import ID_COL, ExperimentConfig
-from ..data_processing import frames as data_io
+from ..config import ExperimentConfig
+from ..data_processing import integrity
+from ..data_processing.scaling import MillScale
 from ..progress import track
+from ..provenance import provenance, write_json
+from .boundary import MillBoundary
 from .rnn.loading import load_rnn
 from .sr.loading import load_sr
+from .training import load_meta
+
+# --- Public classes ----------------------------------------------------------
 
 
-def predict_frames(config: ExperimentConfig, model=None, sr_model=None) -> pd.DataFrame:
-    """Slide a window over frames, predict next positions, and save parquets.
+class MillMismatch(ValueError):
+    """The target run is not the mill the model was trained on."""
 
-    This is the RNNSR's Step 4: the GRU predicts the local mean position
-    ``x_bar`` and, when ``stochastic.enabled`` is set, the SR model's local
-    variability velocity ``v_tilde`` is added as
-    ``x = x_bar + v_tilde * dt_step`` (Kishida et al. 2025, Eq. 4).
 
-    Writes one ``pred_frame_XXXXX.parquet`` per step under
-    ``config.prediction.pred_frames_dir`` and a combined
-    ``predictions_all.parquet`` under ``config.prediction.pred_out_dir``.
+# --- Public functions --------------------------------------------------------
+
+
+def predict_frames(config: ExperimentConfig, model=None, sr_model=None) -> dict:
+    """Predict ``prediction.target_run`` from its seed frames; write the predicted frames.
 
     Args:
-        config: Pipeline settings (data dir, model path, window length, dt, etc.).
-        model: Optional pre-loaded :class:`~pm_dem_sm.model.rnn.model.RNNModel`;
-            if ``None``, loads ``config.model_path``.
-        sr_model: Optional fitted :class:`~pm_dem_sm.model.sr.model.SRModel`; if
-            ``None`` and SR is enabled, loads the one saved next to
-            ``config.model_path`` by training.
-
-    Raises:
-        FileNotFoundError: If SR is enabled, ``sr_model`` is ``None``, and no
-            saved SR model sits next to ``config.model_path``.
+        config: Pipeline settings (``prediction``, ``stochastic``, ``model_path``).
+        model: Optional :class:`~pm_dem_sm.model.rnn.model.RNNModel`; loaded
+            from ``model_path`` if ``None``.
+        sr_model: Optional :class:`~pm_dem_sm.model.sr.model.SRModel`; loaded
+            next to ``model_path`` if ``None`` and SR is enabled.
 
     Returns:
-        pandas.DataFrame: Combined predictions with ``frame_pred``, ``step``,
-        ``id``, ``x``, ``y``, ``z``, ``dt``, and ``r`` columns.
-    """
-    pred = config.prediction
-    pred.pred_frames_dir.mkdir(parents=True, exist_ok=True)
+        dict: The prediction manifest (also written as ``manifest.json``).
 
-    feature_cols = config.feature_cols
-    cols_needed = [ID_COL] + feature_cols
-    frame_files = data_io.sorted_frame_files(config.data_dir, config.frame_glob)
-    T = len(frame_files)
-    start, seq_len = pred.start_frame, config.frames_in
+    Raises:
+        ValueError: If ``target_run`` is not set.
+        MillMismatch: If the target run is another mill.
+        FileExistsError: If the output folder already holds predicted frames.
+    """
+    pred, sr_opts = config.prediction, config.stochastic
+    if pred.target_run is None:
+        raise ValueError("prediction.target_run is not set: point it at the DEM run to predict")
+    target = Path(pred.target_run)
+    meta = load_meta(config.model_path)
+
+    scale = MillScale.from_dict(meta["mill_scale"])
+    if not scale.same_mill(MillScale.from_run(target)):
+        raise MillMismatch(
+            f"{target} is not the mill the model {config.model_path} was trained on"
+        )
+    boundary = MillBoundary.from_scenario(integrity.load_scenario(target))
+    angle_check = boundary.check_record(target)
+
+    out_dir = Path(pred.pred_out_dir)
+    frames_dir = pred.pred_frames_dir
+    if frames_dir.exists() and any(frames_dir.glob("pred_frame_*.parquet")):
+        raise FileExistsError(
+            f"{frames_dir} already holds predicted frames; use another pred_out_dir"
+        )
+    frames_dir.mkdir(parents=True, exist_ok=True)
+
+    times = integrity.frame_times(target)
+    stride = int(meta["time_step"]["stride"])
+    dt = float(meta["time_step"]["dt_rnn_s"])
+    seed_frames = [int(k) for k in meta["frames"]["seed"]]
+    predicted = list(range(seed_frames[-1] + stride, len(times), stride))
+    if not pred.predict_until_end:
+        predicted = predicted[: pred.max_steps]
+
+    ids, r, first = _read_frame(target, seed_frames[0])
+    radius_feature = scale.radii(r).astype(np.float32)[:, None]
+    window: deque = deque(maxlen=len(seed_frames))
+    for k in seed_frames:
+        _, _, frame = _read_frame(target, k, ids)
+        window.append(_features(scale, frame["pos"] - frame["vel"] * dt, radius_feature))
 
     if model is None:
         model = load_rnn(config.model_path)
-    print("Model input_shape:", model.input_shape, "output_shape:", model.output_shape)
-
-    sr_opts = config.stochastic
     rng = None
     if sr_opts.enabled:
-        if sr_model is None:
-            sr_model = load_sr(config.model_path)
-        rng = np.random.default_rng(sr_opts.stochastic_seed)
+        sr_model = sr_model if sr_model is not None else load_sr(config.model_path)
+        rng = np.random.default_rng(sr_opts.sr_seed)
 
-    base_df = data_io.load_frame(frame_files[start], cols_needed)
-    base_ids = base_df[ID_COL].to_numpy()
-    base_r = base_df["r"].to_numpy()
-
-    window: deque = deque(maxlen=seq_len)
-    for k in track(range(seq_len), desc="Loading seed frames", unit="frame"):
-        df = data_io.load_frame(frame_files[start + k], cols_needed)
-        window.append(df[feature_cols].to_numpy(np.float32))
-
-    steps = T - (start + seq_len) if pred.predict_until_end else pred.max_steps
-
-    all_rows = []
-    for step in track(range(steps), desc="Predicting frames", unit="frame"):
-        target_frame_idx = start + seq_len + step
-        x_in = np.stack(window, axis=1)  # (N, seq_len, F)
-
-        xyz = model.predict(x_in, batch_size=pred.predict_batch_size)
-
-        if sr_opts.enabled:
-            v_tilde = sr_model.sample(window[-1][:, :3], rng)  # Eq. 3, at the current cell
-            xyz = xyz + v_tilde * pred.dt_step  # Eq. 4
-
-        pred_df = pd.DataFrame(
+    rows = []
+    t0 = time.perf_counter()
+    for step, k in enumerate(track(predicted, desc="Predicting frames", unit="frame")):
+        x_in = np.stack(window, axis=1)  # (N, frames_in, 4)
+        x_bar = scale.positions_inverse(model.predict(x_in, batch_size=pred.predict_batch_size))
+        x = x_bar
+        if rng is not None:
+            x = x_bar + sr_model.sample(x_bar, rng) * dt  # Eq. 4
+        x, n_radial, n_axial = boundary.correct(x, r, float(times[k]))
+        pd.DataFrame(
+            {"id": ids, "x": x[:, 0], "y": x[:, 1], "z": x[:, 2], "r": r, "time": float(times[k])}
+        ).to_parquet(frames_dir / f"pred_frame_{k:05d}.parquet", index=False)
+        rows.append(
             {
-                "id": base_ids,
-                "x": xyz[:, 0],
-                "y": xyz[:, 1],
-                "z": xyz[:, 2],
-                "dt": pred.dt0 + step * pred.dt_step,
-                "r": base_r,
+                "step": step,
+                "frame": k,
+                "time": float(times[k]),
+                "radial": n_radial,
+                "axial": n_axial,
             }
         )
-        pred_path = os.path.join(str(pred.pred_frames_dir), f"pred_frame_{target_frame_idx:05d}.parquet")
-        pred_df.to_parquet(pred_path, index=False)
-
-        row = pred_df.copy()
-        row.insert(0, "frame_pred", target_frame_idx)
-        row.insert(1, "step", step)
-        all_rows.append(row)
 
         if pred.autoregressive:
-            last_feats = window[-1].copy()
-            last_feats[:, :3] = xyz  # x, y, z are the first 3 feature columns
-            window.append(last_feats)
+            window.append(_features(scale, x, radius_feature))
         else:
-            next_df = data_io.load_frame(frame_files[target_frame_idx], cols_needed)
-            window.append(next_df[feature_cols].to_numpy(np.float32))
+            _, _, frame = _read_frame(target, k, ids)
+            window.append(_features(scale, frame["pos"] - frame["vel"] * dt, radius_feature))
+    seconds = time.perf_counter() - t0
 
-    combined = pd.concat(all_rows, ignore_index=True)
-    combined.to_parquet(str(pred.pred_combined_parquet), index=False)
-    print(f"Saved predictions under: {pred.pred_out_dir}")
-    return combined
+    corrections = pd.DataFrame(rows, columns=["step", "frame", "time", "radial", "axial"])
+    corrections.to_csv(out_dir / "corrections.csv", index=False)
+    manifest = {
+        "kind": "rnnsr_prediction",
+        **provenance(),
+        "predict_seconds": seconds,
+        "model_path": str(config.model_path),
+        "model": {
+            "dataset_dir": meta["dataset_dir"],
+            "condition": meta["dataset"]["condition"],
+            "dem_seed": meta["dataset"]["dem_seed"],
+            "train_seed": meta["training"]["train_seed"],
+            "code_commit": meta["code_commit"],
+        },
+        "target_run": str(target),
+        "target_dem_seed": integrity.load_scenario(target).seed,
+        "autoregressive": pred.autoregressive,
+        "sr_enabled": sr_opts.enabled,
+        "sr_seed": sr_opts.sr_seed if sr_opts.enabled else None,
+        "dt_rnn_s": dt,
+        "stride": stride,
+        "seed_frames": seed_frames,
+        "predicted_frames": [predicted[0], predicted[-1], len(predicted)] if predicted else [],
+        "angle_check": angle_check,
+        "corrections": {
+            "radial_total": int(corrections["radial"].sum()),
+            "axial_total": int(corrections["axial"].sum()),
+            "radial_max_per_step": int(corrections["radial"].max()) if len(rows) else 0,
+            "particles": int(len(ids)),
+        },
+    }
+    write_json(out_dir / "manifest.json", manifest)
+    print(f"Saved {len(predicted)} predicted frames under: {frames_dir}")
+    return manifest
+
+
+# --- Private helper functions ------------------------------------------------
+
+
+def _read_frame(run_dir, k: int, ids=None):
+    """Positions and velocities of frame ``k`` sorted by id; checks the id set."""
+    df = pd.read_parquet(
+        Path(run_dir) / "frames" / f"frame_{k:05d}.parquet",
+        columns=["id", "x", "y", "z", "r", "vx", "vy", "vz"],
+    ).sort_values("id")
+    frame_ids = df["id"].to_numpy()
+    if ids is not None and not np.array_equal(frame_ids, ids):
+        raise ValueError(f"frame {k} of {run_dir} does not hold the seed frames' particles")
+    frame = {
+        "pos": df[["x", "y", "z"]].to_numpy(np.float64),
+        "vel": df[["vx", "vy", "vz"]].to_numpy(np.float64),
+    }
+    return frame_ids, df["r"].to_numpy(np.float64), frame
+
+
+def _features(scale: MillScale, xyz, radius_feature) -> np.ndarray:
+    """GRU input features of one frame: positions in mill radii and the radius flag."""
+    return np.concatenate([scale.positions(xyz).astype(np.float32), radius_feature], axis=1)

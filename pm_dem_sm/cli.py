@@ -28,7 +28,7 @@ from collections.abc import Sequence
 from dataclasses import fields
 from pathlib import Path
 import sys
-from typing import Any, get_origin, get_type_hints
+from typing import Any, get_args, get_origin, get_type_hints
 
 from .config import DEM_BACKENDS, ExperimentConfig, _option_group_types
 from .simulation import launcher
@@ -206,7 +206,8 @@ def _bool_fields(cls: type) -> frozenset[str]:
 
 def _path_fields(cls: type) -> frozenset[str]:
     """Return the names of ``cls``'s fields annotated as ``Path``."""
-    return frozenset(name for name, hint in get_type_hints(cls).items() if hint is Path)
+    hints = get_type_hints(cls)
+    return frozenset(name for name, hint in hints.items() if hint is Path or Path in get_args(hint))
 
 
 def _add_config_flag(container: Any, f, owning_cls: type) -> None:

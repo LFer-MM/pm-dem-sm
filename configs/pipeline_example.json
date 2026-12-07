@@ -1,32 +1,34 @@
 {
-  "data_dir": "data/processed/sic_dataset_20s_dt0p0001_parquet",
-  "train_data_dir": "data/processed/sic_training_dataset_3s_4s_parquet",
+  "data_dir": "data/raw/yade_runs/sag_a_dataset_rmic_s4/frames",
   "frame_glob": "frame_*.parquet",
-  "feature_cols": ["x", "y", "z", "r"],
-  "model_path": "models/rnn_gru_sic_model.keras",
+  "feature_cols": [
+    "x",
+    "y",
+    "z",
+    "r"
+  ],
+  "model_path": "models/rnnsr_rmic_s4.keras",
   "frames_in": 15,
-  "do_train": false,
+  "do_train": true,
   "do_predict": true,
-  "do_metrics": true,
-  "do_visualization": true,
+  "do_metrics": false,
+  "do_visualization": false,
   "training": {
+    "dataset_dir": "data/processed/sag_a_train_rmic_s4",
     "epochs": 20,
     "batch_size": 500,
     "learning_rate": 0.01,
-    "val_fraction": 0.1,
-    "seed": 0,
     "gru_units": 20,
-    "dense_units": 15
+    "dense_units": 15,
+    "train_seed": 0
   },
   "prediction": {
-    "start_frame": 66,
-    "autoregressive": false,
+    "target_run": "data/raw/yade_runs/sag_a_dataset_rmic_s4",
+    "autoregressive": true,
     "predict_until_end": true,
     "max_steps": 200,
     "predict_batch_size": 2048,
-    "dt0": 4.05,
-    "dt_step": 0.05,
-    "pred_out_dir": "data/interim/rnn_predictions"
+    "pred_out_dir": "data/interim/predictions/case1_sr0"
   },
   "metrics": {
     "cell_size": 0.3,
@@ -39,10 +41,11 @@
     "n_axial_bins": 12
   },
   "stochastic": {
-    "enabled": false,
-    "velocity_cell_size": 0.4732,
+    "enabled": true,
+    "velocity_cell_size": 0.5588,
+    "velocity_cell_depth": null,
     "velocity_min_particles_per_cell": 15,
-    "stochastic_seed": 0
+    "sr_seed": 0
   },
   "computing_speed": {
     "dem_reference_seconds": 86400.0,

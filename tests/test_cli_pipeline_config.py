@@ -24,9 +24,9 @@ def test_from_dict_coerces_paths_and_bools():
     assert cfg.do_train is True
     assert cfg.frames_in == 10
     assert cfg.training.epochs == 20
-    # C14-5 defaults: seed frames 126-140 (6.30-7.00 s), first prediction at 7.05 s.
-    assert cfg.prediction.start_frame == 126
-    assert cfg.prediction.dt0 == 7.05
+    # Topic 19 defaults: the RNNSR (autoregressive, SR on), Table 1 training.
+    assert cfg.prediction.autoregressive is True and cfg.stochastic.enabled is True
+    assert cfg.training.train_seed == 0 and cfg.training.dataset_dir is None
 
 
 def test_from_dict_nested_groups():
@@ -34,7 +34,7 @@ def test_from_dict_nested_groups():
         {
             "do_train": True,
             "training": {"epochs": 3, "batch_size": 32},
-            "prediction": {"start_frame": 7, "pred_out_dir": "data/interim/preds"},
+            "prediction": {"max_steps": 7, "pred_out_dir": "data/interim/preds"},
             "visualization": {"show_plots": False},
         }
     )
@@ -42,7 +42,7 @@ def test_from_dict_nested_groups():
     assert cfg.training.epochs == 3
     assert cfg.training.batch_size == 32
     assert cfg.training.learning_rate == 0.01
-    assert cfg.prediction.start_frame == 7
+    assert cfg.prediction.max_steps == 7
     assert cfg.prediction.pred_out_dir == Path("data/interim/preds")
     assert cfg.visualization.show_plots is False
 
@@ -66,7 +66,7 @@ def test_from_json_roundtrip(tmp_path: Path):
     original = ExperimentConfig(
         do_train=True,
         do_predict=False,
-        prediction=PredictionOptions(start_frame=42),
+        prediction=PredictionOptions(max_steps=42),
         data_dir=Path("data/processed/example"),
     )
     path = tmp_path / "pipeline.json"
@@ -75,10 +75,10 @@ def test_from_json_roundtrip(tmp_path: Path):
     loaded = ExperimentConfig.from_json(path)
     assert loaded.do_train is True
     assert loaded.do_predict is False
-    assert loaded.prediction.start_frame == 42
+    assert loaded.prediction.max_steps == 42
     assert loaded.data_dir == Path("data/processed/example")
     assert "prediction" in original.to_dict()
-    assert original.to_dict()["prediction"]["start_frame"] == 42
+    assert original.to_dict()["prediction"]["max_steps"] == 42
 
 
 def test_default_fields_for_simulate_and_process_stages():
@@ -113,7 +113,7 @@ def test_cli_config_json_ignores_other_flags(tmp_path: Path):
             {
                 "do_train": True,
                 "do_predict": False,
-                "prediction": {"start_frame": 99},
+                "prediction": {"max_steps": 99},
             }
         ),
         encoding="utf-8",
@@ -125,14 +125,14 @@ def test_cli_config_json_ignores_other_flags(tmp_path: Path):
             "--config",
             str(path),
             "--do-train",
-            "--start-frame",
+            "--max-steps",
             "1",
             "--do-predict",
         ]
     )
     cfg = config_from_args(args)
     assert cfg.do_train is True
-    assert cfg.prediction.start_frame == 99
+    assert cfg.prediction.max_steps == 99
     assert cfg.do_predict is False
 
 
@@ -143,7 +143,7 @@ def test_cli_flags_override_defaults():
             "ml-pipeline",
             "--do-train",
             "--no-show-plots",
-            "--start-frame",
+            "--max-steps",
             "10",
             "--epochs",
             "5",
@@ -156,7 +156,7 @@ def test_cli_flags_override_defaults():
     cfg = config_from_args(args)
     assert cfg.do_train is True
     assert cfg.visualization.show_plots is False
-    assert cfg.prediction.start_frame == 10
+    assert cfg.prediction.max_steps == 10
     assert cfg.training.epochs == 5
     assert cfg.feature_cols == ["x", "y", "z"]
 
@@ -173,9 +173,9 @@ def test_cli_flags_cover_simulate_and_process_stages():
 
 
 def test_with_overrides_flat_leaves_and_groups():
-    cfg = ExperimentConfig().with_overrides(epochs=8, start_frame=3)
+    cfg = ExperimentConfig().with_overrides(epochs=8, max_steps=3)
     assert cfg.training.epochs == 8
-    assert cfg.prediction.start_frame == 3
+    assert cfg.prediction.max_steps == 3
 
     cfg2 = cfg.with_overrides(training=TrainingOptions(epochs=1), batch_size=16)
     assert cfg2.training.epochs == 1
@@ -184,7 +184,9 @@ def test_with_overrides_flat_leaves_and_groups():
 
 def test_example_pipeline_json_loads():
     cfg = ExperimentConfig.from_json(REPO_ROOT / "configs" / "pipeline_example.json")
-    assert cfg.prediction.start_frame == 66
+    assert cfg.prediction.target_run == Path("data/raw/yade_runs/sag_a_dataset_rmic_s4")
+    assert cfg.training.dataset_dir == Path("data/processed/sag_a_train_rmic_s4")
+    assert cfg.stochastic.sr_seed == 0 and cfg.stochastic.velocity_cell_depth is None
     assert cfg.training.epochs == 20
     assert cfg.visualization.save_figures is True
     # Fields added after this file was written should still default cleanly.
