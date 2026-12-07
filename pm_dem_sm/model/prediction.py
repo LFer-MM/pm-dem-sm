@@ -10,7 +10,8 @@ frames with a model trained by :func:`pm_dem_sm.model.training.train_and_save`
 1. **Seed**: the ``frames_in`` seed frames of the model's frame plan (every
    ``stride``-th frame, ending at the training window's last frame), read
    from the target run and converted to local-mean positions with the DEM
-   velocities (Eq. 1, Kishida's Eq. 13), scaled into mill radii.
+   velocities (Eq. 1, Kishida's Eq. 13; x and y only, :data:`LOCAL_MEAN_AXES`),
+   scaled into mill radii.
 2. Each step to the end of the run: the GRU predicts the local mean ``x_bar``
    (unscaled back to metres); the SR term adds ``v_tilde * Delta t``
    (Eq. 4, one random generator seeded with ``sr_seed``); particles outside
@@ -36,6 +37,7 @@ import pandas as pd
 
 from ..config import ExperimentConfig
 from ..data_processing import integrity
+from ..data_processing.dataset import LOCAL_MEAN_AXES, local_mean_positions
 from ..data_processing.scaling import MillScale
 from ..progress import track
 from ..provenance import provenance, write_json
@@ -107,7 +109,9 @@ def predict_frames(config: ExperimentConfig, model=None, sr_model=None) -> dict:
     window: deque = deque(maxlen=len(seed_frames))
     for k in seed_frames:
         _, _, frame = _read_frame(target, k, ids)
-        window.append(_features(scale, frame["pos"] - frame["vel"] * dt, radius_feature))
+        window.append(
+            _features(scale, local_mean_positions(frame["pos"], frame["vel"], dt), radius_feature)
+        )
 
     if model is None:
         model = load_rnn(config.model_path)
@@ -142,7 +146,11 @@ def predict_frames(config: ExperimentConfig, model=None, sr_model=None) -> dict:
             window.append(_features(scale, x, radius_feature))
         else:
             _, _, frame = _read_frame(target, k, ids)
-            window.append(_features(scale, frame["pos"] - frame["vel"] * dt, radius_feature))
+            window.append(
+                _features(
+                    scale, local_mean_positions(frame["pos"], frame["vel"], dt), radius_feature
+                )
+            )
     seconds = time.perf_counter() - t0
 
     corrections = pd.DataFrame(rows, columns=["step", "frame", "time", "radial", "axial"])
@@ -165,6 +173,7 @@ def predict_frames(config: ExperimentConfig, model=None, sr_model=None) -> dict:
         "sr_enabled": sr_opts.enabled,
         "sr_seed": sr_opts.sr_seed if sr_opts.enabled else None,
         "dt_rnn_s": dt,
+        "local_mean_axes": list(LOCAL_MEAN_AXES),
         "host_threads": os.cpu_count(),
         "stride": stride,
         "seed_frames": seed_frames,

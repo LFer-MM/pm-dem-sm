@@ -46,7 +46,12 @@ import pandas as pd
 from ..config import REPO_ROOT, ExperimentConfig
 from ..provenance import provenance, write_json
 from . import bands, integrity, period
-from .dataset import build_supervised_dataset, local_mean_positions, particle_split
+from .dataset import (
+    LOCAL_MEAN_AXES,
+    build_supervised_dataset,
+    local_mean_positions,
+    particle_split,
+)
 from .scaling import MillScale
 
 # --- Constants ---------------------------------------------------------------
@@ -262,7 +267,7 @@ def _write_training(
         r=r.astype(np.float32),
     )
 
-    local_mean = local_mean_positions(pos, vel, dt_rnn)  # Eq. 1, metres
+    local_mean = local_mean_positions(pos, vel, dt_rnn)  # Eq. 1 in x, y; metres
     scaled = scale.positions(local_mean).astype(np.float32)
     rad = np.broadcast_to(scale.radii(r)[None, :, None], (len(frames), len(r), 1)).astype(
         np.float32
@@ -308,6 +313,7 @@ def _write_training(
             "X_shape": list(X.shape),
             "y_shape": list(y.shape),
             "layout": "window by window, particle s % N; positions Eq. 1 local mean, mill radii",
+            "local_mean_axes": list(LOCAL_MEAN_AXES),
             "n_train": int((~sample_val).sum()),
             "n_val": int(sample_val.sum()),
         },

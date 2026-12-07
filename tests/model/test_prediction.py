@@ -10,7 +10,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pm_dem_sm.config import ExperimentConfig, PredictionOptions, StochasticOptions, TrainingOptions
+from pm_dem_sm.config import (
+    ExperimentConfig,
+    PredictionOptions,
+    StochasticOptions,
+    TrainingOptions,
+)
 from pm_dem_sm.model import prediction, training
 from pm_dem_sm.model.boundary import MillAngleMismatch
 from pm_dem_sm.model.rnn import RNNModel
@@ -92,7 +97,10 @@ def _frame(out, k):
 def test_prediction_writes_every_step_with_the_run_frame_numbers(trained, tmp_path):
     manifest = _predict(trained, tmp_path / "p")
     first, last, count = manifest["predicted_frames"]
-    assert (first, last) == (manifest["seed_frames"][-1] + 3, 197)  # every 3rd frame to the end (199)
+    assert (first, last) == (
+        manifest["seed_frames"][-1] + 3,
+        197,
+    )  # every 3rd frame to the end (199)
     assert count == len(list((tmp_path / "p" / "pred_frames").glob("pred_frame_*.parquet")))
     frame = _frame(tmp_path / "p", first)
     assert list(frame.columns) == ["id", "x", "y", "z", "r", "time"]
@@ -114,7 +122,9 @@ def test_seed_frames_are_converted_with_eq_1(trained, tmp_path):
     seed = pd.read_parquet(
         Path(manifest["target_run"]) / "frames" / f"frame_{k_seed:05d}.parquet"
     ).sort_values("id")
-    expected = seed[["x", "y", "z"]].to_numpy() - seed[["vx", "vy", "vz"]].to_numpy() * manifest["dt_rnn_s"]
+    expected = seed[["x", "y", "z"]].to_numpy().copy()
+    expected[:, :2] -= seed[["vx", "vy"]].to_numpy() * manifest["dt_rnn_s"]  # Eq. 1 in x, y only
+    assert manifest["local_mean_axes"] == [0, 1]
     got = _frame(tmp_path / "p", k_first)[["x", "y", "z"]].to_numpy()
     assert np.allclose(got, expected, atol=1e-5)
 
@@ -133,7 +143,12 @@ def test_sr_noise_is_reproducible_per_seed(trained, tmp_path):
 
 def test_teacher_forced_reads_the_dem_frames(trained, tmp_path):
     manifest = _predict(
-        trained, tmp_path / "p", enabled=False, autoregressive=False, predict_until_end=False, max_steps=3
+        trained,
+        tmp_path / "p",
+        enabled=False,
+        autoregressive=False,
+        predict_until_end=False,
+        max_steps=3,
     )
     assert manifest["autoregressive"] is False and manifest["predicted_frames"][2] == 3
 

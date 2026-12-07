@@ -19,7 +19,7 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | D5 | Which runs train | **One model per initial condition** (2 models, as Kishida), trained on **the most representative replicate** (D11), not one model per seed (decided 2026-12-04). Datasets are never averaged: particles of different packings do not correspond |
 | D11 | Replicate spread and choice of run | Before any training, from the DEM metrics already stored per run (`analysis/lacey.csv`, `analysis/radial_fraction.parquet`): the run closest to the five-run mean **within the training window 6.0-9.0 s** (rule in Analysis) is the training and prediction run, so no test-period data enters the choice; the five-run spread from 9.15 s on is the evaluation band (decided 2026-12-04) |
 | D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample, not by time (decided 2026-12-04) |
-| D7 | Features, target and time step | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1). **Delta t_RNN = 0.150028 s** (every 3rd recorded frame; mean over the window): ref. 37's criterion Delta t_RNN <= 0.04 T with the measured mean trajectory period **T = 4.38 s** (0.04 T = 0.175 s; 0.15 s = 3.4 % of T, inside ref. 37's chosen 2.7-3.85 %) (decided 2026-12-04) |
+| D7 | Features, target and time step | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1) **in x and y only; z stays the actual position** (amended 2026-12-07 after the pilot, Analysis "Eq. 1 along the axis"). **Delta t_RNN = 0.150028 s** (every 3rd recorded frame; mean over the window): ref. 37's criterion Delta t_RNN <= 0.04 T with the measured mean trajectory period **T = 4.38 s** (0.04 T = 0.175 s; 0.15 s = 3.4 % of T, inside ref. 37's chosen 2.7-3.85 %) (decided 2026-12-04) |
 | D8 | Scaling | **Geometric scaling, nothing fitted from particle data:** `(x, y, z - depth/2) / R`, `r / r_large`, with R = half the diameter inside liners, `depth` and `r_large` **read from the run's scenario / manifest** (SAG_A: R = 5.355 m, depth 0.6 m, r_large 0.06985 m), never written in the code; saved with the model and inverted on its output. Per-axis standardisation rejected (decided 2026-12-04) |
 | D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate", on **every frame**; a failing run is **refused, not repaired**; a refused training run stops processing with a report, its replacement (next-ranked, D11) named explicitly; window placed on all three signals (6.0 s), runs accepted on kinetic energy in both conditions, power and angle recorded (decided 2026-12-05/06) |
 | D10 | Outputs | **Pre-built** processed dataset per trained model (window, scaled training / validation arrays, manifest) and **reference-band files** per initial condition, written before any training or prediction; DEM truth and seed frames referenced, not copied; every processed folder gets a row in `docs/data_provenance.md` (decided 2026-12-06) |
@@ -344,6 +344,30 @@ the radius, so z spans only +-0.05 (0.267 / 5.355): that is the true
 geometry, not a loss of information (float32 resolves ~1e-7 at that
 size, a micrometre), and the GRU's input weights scale to whatever range
 an input has.
+
+### Eq. 1 along the axis (D7, amended 2026-12-07)
+
+Eq. 1 subtracts each particle's instantaneous velocity x Delta t_RNN,
+assuming that velocity describes its motion over the step. Measured on the
+RMIC training window (s4, 20 frames, 0.15 s apart):
+
+| | x | z (axis) |
+|---|---|---|
+| Correlation of v dt with the actual 0.15 s displacement | 0.97 | 0.31 |
+| Actual displacement per 0.15 s (RMS) | -- | 2.2 cm |
+| v_z dt subtracted by Eq. 1 (RMS) | -- | 4.6 cm |
+
+In the plane of motion the assumption holds; along the axis the velocity
+flips within the step (particles rattling between neighbours and the
+frictionless end walls), so Eq. 1 subtracts about twice the actual axial
+motion and the local-mean z is mostly noise. The pilot showed the
+consequence (topic 19, "Pilot"): no one-step skill in z and a +2.7 cm
+drift per step. Eq. 1 is therefore applied to **x and y only**
+(`data_processing.dataset.LOCAL_MEAN_AXES`), in processing and in the
+conversion of the prediction's seed frames alike; z enters as the actual
+position. A documented departure from Kishida along the axis only,
+justified by the measurement; their method is unchanged in the plane of
+motion, where the results are judged.
 
 ### Features and Eq. 1 (D7)
 

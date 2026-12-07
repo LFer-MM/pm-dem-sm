@@ -13,7 +13,7 @@ stochastic (SR) term, the random seeds and the software.
 | # | Item | Value |
 |---|---|---|
 | M1 | Network and training | **Kishida's Table 1 as the defaults, untuned**: GRU 20 -> Dense 15 (tanh) -> Dense 3 (linear), He initialisation, Adam (learning rate 0.01), MSE, 20 epochs, batch 500 (1,560 / 315 / 48 parameters). Training and 10 % particle-validation loss recorded every epoch and reported (as Kishida's Fig. S2); overfitting would be reported, not fixed by changing settings. The values stay configurable |
-| M2 | Prediction loop | **Autoregressive with SR on, as the global defaults** (`prediction.autoregressive`, `stochastic.enabled`); the four case configurations also write both (and the seeds) so each file is a complete record. The 15 seed frames are **converted to local-mean positions with the DEM velocities (Eq. 1)** before the first step, as Kishida's Eq. 13. Teacher-forced prediction stays available as a diagnostic |
+| M2 | Prediction loop | **Autoregressive with SR on, as the global defaults** (`prediction.autoregressive`, `stochastic.enabled`); the four case configurations also write both (and the seeds) so each file is a complete record. The 15 seed frames are **converted to local-mean positions with the DEM velocities (Eq. 1)** before the first step, as Kishida's Eq. 13, in x and y only (amended 2026-12-07, [17](17_data_processing.md), D7). Teacher-forced prediction stays available as a diagnostic |
 | M3 | Boundaries | After the GRU and the SR term, at every step, particles outside the mill are moved to the nearest position inside (Kishida): against the **rotating liner** (plates and lifters, `mill_geometry.liner_profile`) at that step's mill angle, radially inward to the liner minus the particle radius, and back inside the **end walls** (r <= z <= depth - r). The mill angle theta(t) = theta0 + s omega t (9.5 rpm = 57 deg/s from the run's scenario; theta0 and the direction s fixed against the run's `mill_liner.stl`), **checked against the run's recorded angles** (`preview_index.csv`) before predicting. **Correction counts per step reported** |
 | M4 | SR cells | **0.559 m (4 x ball diameter, Kishida) in x and y; one cell through the full 0.6 m depth in z**; grid **anchored to the mill** (from x = -R, y = -R, z = 0), Kishida's "fixed cubic cells"; sigma_v per velocity component from the DEM velocities of the training window, rocks and balls pooled, cells with < 15 observations get none |
 | M5 | Seeds | **Training seed 0**, deterministic (Keras global seed + deterministic ops), one model per condition. **SR seeds 0-4**, one random generator per prediction (seed 0 the verdict, 1-4 reported; five to match the five DEM replicates, [18](18_acceptance_criteria.md), E6). The three kinds of seed are named apart everywhere: `dem_seed`, `train_seed`, `sr_seed` |
@@ -171,6 +171,16 @@ Findings, to discuss with the author before any change:
    At this step and slice width the axial local mean is mostly noise.
 4. In x, y the model has skill (error ~a quarter of the step), and the
    charge shape stays close to the DEM's.
+
+**Decision on finding 3 (2026-12-07, option A):** Eq. 1 in x and y
+only. The finding was re-measured: most of the "19 % outside the slice"
+are particles touching the end walls, shifted by millimetres (15 % even at
+0.05 s); the real problem is that v_z dt correlates poorly with the actual
+axial motion (0.31, against 0.97 in x), so Eq. 1 adds noise along the axis
+([17](17_data_processing.md), "Eq. 1 along the axis"). Options not taken:
+a smaller time step (does not remove the cause), no GRU in z (drops part
+of the model), a heavier z weight in the loss (the targets would stay
+noise). Finding 1 (SR noise) is next.
 
 ## Open items / validation
 
