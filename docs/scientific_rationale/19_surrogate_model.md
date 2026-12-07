@@ -219,6 +219,18 @@ liner (~20 % of particles corrected per step) and, without SR, unmixes.
 The errors compound when the model's own output is fed back; the SR term
 partly masks it (Lacey) and is itself too large (granular temperature 1.8 x).
 
+**Pilot 4 (experiment, not adopted): a bigger network, GRU 64 / Dense 32**
+(Table 1: 20 / 15; configuration only), same data and early stopping,
+code `ad06a84`: 77 epochs (best 57, 305 s), best validation loss 2.52e-4
+(pilot 3: 2.58e-4, only 2 % lower with ~8 x the parameters). Verdict
+**fail** (no metric passes). With SR: Lacey 1.002 -> 0.839 (7.8 % error),
+ball speed 4.15 m/s, shoulder 49.3 deg, liner corrections 186,785;
+without SR: Lacey 0.666, ball speed 3.97 m/s. Prediction speed-up 183 x
+(pilot 3: 336 x). The rollout is steadier (speeds, corrections, less
+unmixing without SR) but mixing with SR is worse: capacity is not the
+limit -- the small network already learns about what this data allows.
+Next: more training data (the five replicates pooled).
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
