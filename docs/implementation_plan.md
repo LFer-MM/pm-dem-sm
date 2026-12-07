@@ -233,7 +233,7 @@ On the 10 production datasets (`data/raw/yade_runs/sag_a_dataset_rmic_s1..5`,
 `sag_a_dataset_sic_s0..4`), from `main`:
 
 1. Run the stage. Expected: all 10 runs pass the gate; T ~4.4 s (RMIC);
-   Delta t_RNN 0.150075 s; one chosen RMIC and one chosen SIC run.
+   Delta t_RNN 0.150028 s; one chosen RMIC and one chosen SIC run.
 2. Write the results into topic 17 (T per run, chosen runs and scores,
    band widths) and add the four folders to `docs/data_provenance.md`.
 3. The speed / granular-temperature snapshot rows of the band files are

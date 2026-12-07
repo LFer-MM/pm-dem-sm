@@ -111,7 +111,7 @@ commit `c765e0f`. All items done.
 | [14](14_dataset_runs_and_recording.md) | C14-1 ... C14-5 | **C14-1**, C14-2, **C14-3** | C14-1 ... C14-5 |
 | [15](15_calibration_targets.md) | C15-1 ... C15-3 | **C15-1** | C15-1 ... C15-3 |
 | [16](16_validation_checks.md) | C16-1 | **C16-1** | C16-1 |
-| [17](17_data_processing.md) | C17-1 ... C17-9 | -- (surrogate side; all before training) | -- |
+| [17](17_data_processing.md) | C17-1 ... C17-11 | -- (surrogate side; all before training) | C17-1, C17-4, C17-6, C17-8 ... C17-11 (phase 6); C17-2, C17-3, C17-5, C17-7 in part (rest in phase 7) |
 
 
 

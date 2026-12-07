@@ -19,7 +19,7 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | D5 | Which runs train | **One model per initial condition** (2 models, as Kishida), trained on **the most representative replicate** (D11), not one model per seed (decided 2026-12-04). Datasets are never averaged: particles of different packings do not correspond |
 | D11 | Replicate spread and choice of run | Before any training, from the DEM metrics already stored per run (`analysis/lacey.csv`, `analysis/radial_fraction.parquet`): the run closest to the five-run mean **within the training window 6.0-9.0 s** (rule in Analysis) is the training and prediction run, so no test-period data enters the choice; the five-run spread from 9.15 s on is the evaluation band (decided 2026-12-04) |
 | D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample, not by time (decided 2026-12-04) |
-| D7 | Features, target and time step | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1). **Delta t_RNN = 0.150075 s** (every 3rd recorded frame): ref. 37's criterion Delta t_RNN <= 0.04 T with the measured mean trajectory period **T = 4.38 s** (0.04 T = 0.175 s; 0.15 s = 3.4 % of T, inside ref. 37's chosen 2.7-3.85 %) (decided 2026-12-04) |
+| D7 | Features, target and time step | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1). **Delta t_RNN = 0.150028 s** (every 3rd recorded frame; mean over the window): ref. 37's criterion Delta t_RNN <= 0.04 T with the measured mean trajectory period **T = 4.38 s** (0.04 T = 0.175 s; 0.15 s = 3.4 % of T, inside ref. 37's chosen 2.7-3.85 %) (decided 2026-12-04) |
 | D8 | Scaling | **Geometric scaling, nothing fitted from particle data:** `(x, y, z - depth/2) / R`, `r / r_large`, with R = half the diameter inside liners, `depth` and `r_large` **read from the run's scenario / manifest** (SAG_A: R = 5.355 m, depth 0.6 m, r_large 0.06985 m), never written in the code; saved with the model and inverted on its output. Per-axis standardisation rejected (decided 2026-12-04) |
 | D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate", on **every frame**; a failing run is **refused, not repaired**; a refused training run stops processing with a report, its replacement (next-ranked, D11) named explicitly; window placed on all three signals (6.0 s), runs accepted on kinetic energy in both conditions, power and angle recorded (decided 2026-12-05/06) |
 | D10 | Outputs | **Pre-built** processed dataset per trained model (window, scaled training / validation arrays, manifest) and **reference-band files** per initial condition, written before any training or prediction; DEM truth and seed frames referenced, not copied; every processed folder gets a row in `docs/data_provenance.md` (decided 2026-12-06) |
@@ -53,16 +53,15 @@ fixes **which data the model sees, in what form, and which data judges it**.
 
 | Where | What |
 |---|---|
-| `data_processing/run_data_processing.py` | `process_frames`: CSV -> parquet plus a radius-count report. The conversion is now done by `pm-dem-sm dem-sim` at the end of every run (C14-4), so this stage only duplicates it |
-| `data_processing/integrity.py` | Particle counts per radius per file; no id, time, finiteness or geometry checks |
-| `data_processing/frames.py` | Loads one frames directory, sorted by id, into `(T, N, 3)` / `(T, N, 1)` arrays |
-| `data_processing/dataset.py:26` | `build_supervised_dataset`: all windows of `frames_in` frames -> next position; samples are (particle, window start) pairs |
-| `data_processing/dataset.py:48` | `train_test_split`: random shuffle over **samples**; the 5 overlapping windows of one particle land on both sides |
-| `model/training.py:34-35` | Trains on one directory, `config.train_data_dir` (a copy of the window frames) |
-| `config.py:45, 398-399` | Defaults still point to the pre-calibration `sic_dataset_20s_dt0p0001_parquet` and its 3-4 s training copy |
-| `config.py:213, 218-219` | `start_frame` 126, `dt0` 7.05, `dt_step` 0.05 (C14-5); `configs/pipeline_example.json` keeps 66 / 4.05 |
-| -- | No scaling anywhere: the GRU sees positions in metres |
-| Data | RMIC s1-5: 400 frames (20 s); SIC s0-4: 1,700 frames (85 s); frame interval 0.050025 s (`frames_index.csv`); columns `id, x, y, z, r, m, vx, vy, vz` float32; 20,707 particles (3,437 balls r = 0.06985 m, 17,270 rocks r = 0.034925 m), same id set in the first and last frame (checked on rmic_s1, sic_s0) |
+| `data_processing/run_data_processing.py` | `process_datasets` (phase 6, `aea958c`): T and Delta t_RNN, frame plan, gate, ranking and choice, training datasets and bands per condition (D10), with manifests; stops with a report if the chosen run is refused; replaces the CSV -> parquet stage. Config: `ProcessingOptions` (`config.py`), `do_process` |
+| `data_processing/integrity.py` | `check_run` / `check_consistent` (C17-1, C17-6, `6784fe2`): every check of D9 on every frame, frame interval with one-DEM-step jitter and located extension joins |
+| `data_processing/period.py` | `trajectory_period`, `rnn_time_step` (C17-10, `dd0c2ce`) |
+| `data_processing/scaling.py` | `MillScale` (C17-3, `497636b`): mill radii, constants from the scenario, `same_mill` guard |
+| `data_processing/dataset.py` | `particle_split`, `split_by_particle` (C17-4, `042119d`); `train_test_split` (by sample) kept for `model/rnn/training.py` until phase 7 |
+| `data_processing/bands.py` | Frame plan, replicate metrics from the frames, ranking, min-max bands, speed / granular-temperature snapshots (C17-8, C17-11, `e9babe7`; float32 tracer fix `b332697`) |
+| `metrics/`, `simulation/postprocess.py` | One metric definition (C17-9, `bc32543`): cells anchored to the mill (`mill_cell_origin`), radial bins 0 to R (`mill_radial_bin_edges`), constants `METRIC_*` in `config.py`. DEM runs post-processed before it binned Lacey from each frame's own corner; the bands recompute both metrics from the frames |
+| `model/training.py`, `model/prediction.py` | Still read one frames directory with consecutive frames and raw metres (`config.train_data_dir`, `data_dir`, `start_frame` 126, `dt_step` 0.05): phase 7 |
+| Data | RMIC s1-5: 400 frames (20 s); SIC s0-4: 1,700 frames (85 s); frame interval 0.050009 s on average (`frames_index.csv`: 2,000 or 2,001 DEM steps of 2.5e-5 s, i.e. 0.050000 or 0.050025 s; one join at 35 s in every SIC run, see Integrity gate); columns `id, x, y, z, r, m, vx, vy, vz` float32; 20,707 particles (3,437 balls r = 0.06985 m, 17,270 rocks r = 0.034925 m), same id set in the first and last frame (checked on rmic_s1, sic_s0) |
 
 ## Analysis
 
@@ -147,7 +146,7 @@ T = 4.38 s (RMIC, the main training condition) is about 0.7 revolutions
 |---|---|---|
 | T | 0.58-2.95 s | 4.38 s |
 | 0.04 T | -- | 0.175 s |
-| Delta t_RNN chosen | 2.71-3.85 % of T | **0.150075 s** = 3 recorded frames = **3.4 % of T** (0.20 s would be 4.6 %, above the limit); 3.2 % of the SIC value |
+| Delta t_RNN chosen | 2.71-3.85 % of T | **0.150028 s** = 3 recorded frames = **3.4 % of T** (0.20 s would be 4.6 %, above the limit); 3.2 % of the SIC value |
 | Training window | 20 frames | 20 frames = **3.0 s, frames 123-180, 6.0-9.0 s** (0.68 T) |
 | Input history (`frames_in` 15) | 15 frames | 2.25 s = 0.51 T |
 | Prediction starts | after the window | 9.15 s (frame 183) |
@@ -329,10 +328,13 @@ an input has.
 
 `x, y, z, r` with the Eq. 1 conversion, as Kishida. `r` takes only two
 values; scaled it is a species flag (0.5 / 1). Delta t_RNN (previous
-section) is taken from `frames_index.csv`: 3 x 0.050025 s = 0.150075 s
-(the recording rounds to whole DEM steps), not the nominal 0.15 s; the
-difference (0.05 %) is negligible but costs nothing to get right. Eq. 1
-subtracts v_i Delta t_RNN with the same value.
+section) is taken from `frames_index.csv`: the mean time between
+consecutive window frames, 0.150028 s (frames are written at whole DEM
+steps, 2,000 or 2,001 per 0.05 s, so one RNNSR step is 6,000-6,003 DEM
+steps, 0.150000-0.150075 s), not the nominal 0.15 s; the difference
+(0.02 %) is negligible but costs nothing to get right. Eq. 1 subtracts
+v_i Delta t_RNN with the same value. (Corrected 2026-12-06: an earlier
+draft read 3 x 0.050025 s from the first interval only.)
 
 Scale of one step at SAG_A: at 6.3 s the median particle speed is
 4.1 m/s (P99 10.4 m/s), i.e. 0.62 m (4.4 ball diameters) per 0.15 s step,
@@ -348,7 +350,8 @@ missing or extra particle would shift every row:
 | Check | Criterion |
 |---|---|
 | Run validation | `validation.json` all pass; scenario `dataset`; material-set id and mill equal across all runs used together |
-| Frames | count = duration / interval (400 RMIC, 1,700 SIC); intervals from `frames_index.csv` uniform within 1e-6 s |
+| Frames | frame files 0 ... N-1 without gaps, one per `frames_index.csv` row (400 RMIC, 1,700 SIC; the SIC manifests still say 35 s, the record was extended to 85 s) |
+| Intervals | regular intervals within **one DEM step** of each other (frames are written at whole DEM steps: 0.050000 / 0.050025 s); an interval further off is an **extension join** (`--extend-record`), accepted and recorded only outside the training window. Every SIC run has one, frame 699 -> 700 at 35 s (1,851 steps, 0.0463 s), in the evaluation period; velocities there use the two frames' actual times. (Amended 2026-12-06: the first draft asked for uniform within 1e-6 s, which no run can meet) |
 | Particles | same id set in every frame; 3,437 balls + 17,270 rocks; exactly two radii |
 | Values | all finite; every centre inside the shell (distance from the axis < R) and between the end walls |
 | Window (both conditions) | **kinetic energy** settled before the window, the criterion of both reference studies: RMIC, V7 kinetic-energy time <= 6.0 s (measured 4 s on every run); SIC, each second of the window (6-9 s) within 10 % of its 9-14 s level (measured -3 to +10 %; SIC's V7 time is taken against its 85 s level, which mixing moves). **Power and charge angle are recorded in the manifest for every run, not used to refuse** (RMIC window: -4 to +5 %, +-1 deg; SIC: -9 to +11 %, -11 to +6 deg) |
@@ -509,14 +512,14 @@ model."
 
 | ID | Change | Current code | When |
 |---|---|---|---|
-| C17-1 | Integrity gate (D9) per run, refusing failing runs | `integrity.py` counts radii only | First |
-| C17-9 | One shared definition of the DEM and prediction metrics: `simulation/postprocess.py` (radial bins 0 to R = 5.355 m; Lacey 0.3 m / 15 written in the function) and `metrics/run_metrics.py` (radial bins 0 to the largest distance in the first frame, `segregation_profile.py:24`; Lacey from `config.metrics`) must use the same bins (0 to R) and cell settings, so the DEM band and the predictions are compared bin by bin | two drivers, different radial edges | Before C17-8 |
-| C17-11 | DEM speed distributions and granular temperature for the 10 production runs at the snapshot times, from positions 0.15 s apart (same code as for predictions, `metrics/velocity_metrics.py`), into the band files | metrics stage only ran on pre-calibration data | With C17-8 |
-| C17-8 | Replicate spread report and choice of run (D11): band per condition and metric, the chosen seed with its scores, written to the processed-data manifest | none | After C17-1, before training |
-| C17-2 | Run-based configuration: training run + window, list of target runs + seed frames, replacing `data_dir` / `train_data_dir` | one directory each (`config.py:398-399`) | With C17-5 |
-| C17-3 | Geometric scaling module (forward / inverse; R, depth and r_large read from the run's scenario / manifest, never hard-coded), used in training and prediction, saved with the model together with the mill it came from; prediction refuses a target run of a different mill | none | Before training |
-| C17-4 | Validation split by particle, stratified by species | `dataset.py:48` splits by sample | Before training |
-| C17-5 | Processed-dataset writer with manifest (D10) and a `data_provenance.md` row | none | Before training |
-| C17-6 | Delta t_RNN = 3 recorded intervals from `frames_index.csv` (checked uniform), frame stride 3, instead of the nominal `dt_step` 0.05 | `config.py:219` | With C17-1 |
-| C17-10 | Trajectory-period measurement (ref. 37's FFT on x, y; >= 14 s of steady data) written to the processed-data manifest with the resulting Delta t_RNN = largest multiple of the recording interval <= 0.04 T | none (one-off script, 2026-12-04) | With C17-8 |
-| C17-7 | Production configs (RMIC / SIC targets) replacing the pre-calibration defaults, with the new window (training frames 123-180 every 3rd, `start_frame` 138, frame stride 3, `dt0` 9.15, `dt_step` 0.150075); drop the duplicate CSV -> parquet stage | `config.py:45, 213, 218`, `pipeline_example.json` | Last |
+| C17-1 | Integrity gate (D9) per run, refusing failing runs | Done (`6784fe2`) | First |
+| C17-9 | One shared definition of the DEM and prediction metrics: `simulation/postprocess.py` (radial bins 0 to R = 5.355 m; Lacey 0.3 m / 15 written in the function) and `metrics/run_metrics.py` (radial bins 0 to the largest distance in the first frame, `segregation_profile.py:24`; Lacey from `config.metrics`) must use the same bins (0 to R) and cell settings, so the DEM band and the predictions are compared bin by bin | Done (`bc32543`) | Before C17-8 |
+| C17-11 | DEM speed distributions and granular temperature for the 10 production runs at the snapshot times, from positions 0.15 s apart (same code as for predictions, `metrics/velocity_metrics.py`), into the band files | Done (`e9babe7`, `b332697`); snapshot rows written once topic 18 sets the times | With C17-8 |
+| C17-8 | Replicate spread report and choice of run (D11): band per condition and metric, the chosen seed with its scores, written to the processed-data manifest | Done (`e9babe7`, `aea958c`) | After C17-1, before training |
+| C17-2 | Run-based configuration: training run + window, list of target runs + seed frames, replacing `data_dir` / `train_data_dir` | Processing part done (`ProcessingOptions`, `aea958c`); training / prediction part: phase 7 | With C17-5 |
+| C17-3 | Geometric scaling module (forward / inverse; R, depth and r_large read from the run's scenario / manifest, never hard-coded), used in training and prediction, saved with the model together with the mill it came from; prediction refuses a target run of a different mill | Module done (`497636b`), used by the processing stage; use in training / prediction and the guard: phase 7 | Before training |
+| C17-4 | Validation split by particle, stratified by species | Done (`042119d`) | Before training |
+| C17-5 | Processed-dataset writer with manifest (D10) and a `data_provenance.md` row | Done (`aea958c`); provenance rows after the production run | Before training |
+| C17-6 | Delta t_RNN = 3 recorded intervals from `frames_index.csv` (checked uniform), frame stride 3, instead of the nominal `dt_step` 0.05 | Done in processing (`6784fe2`, `aea958c`; jitter of one DEM step, joins located); `config.py:219` in phase 7 | With C17-1 |
+| C17-10 | Trajectory-period measurement (ref. 37's FFT on x, y; >= 14 s of steady data) written to the processed-data manifest with the resulting Delta t_RNN = largest multiple of the recording interval <= 0.04 T | Done (`dd0c2ce`) | With C17-8 |
+| C17-7 | Production configs (RMIC / SIC targets) replacing the pre-calibration defaults, with the new window (training frames 123-180 every 3rd, `start_frame` 138, frame stride 3, `dt0` 9.15, `dt_step` 0.150028); drop the duplicate CSV -> parquet stage | CSV stage dropped (`aea958c`); production configs: phase 7 | Last |
