@@ -6,8 +6,7 @@ itself (architecture, hyperparameters, SR term, prediction loop) and the
 acceptance criteria for its predictions belong to later topics; this one
 fixes **which data the model sees, in what form, and which data judges it**.
 
-**Status: proposed 2026-12-03, to be confirmed by the author.** Rows marked
-*(to confirm)* are choices with a real alternative.
+**Status: proposed 2026-12-03; all decisions D1-D11 confirmed by the author 2026-12-04/06.**
 
 ## Decision
 
@@ -23,7 +22,7 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | D7 | Features, target and time step | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1). **Delta t_RNN = 0.150075 s** (every 3rd recorded frame): ref. 37's criterion Delta t_RNN <= 0.04 T with the measured mean trajectory period **T = 4.38 s** (0.04 T = 0.175 s; 0.15 s = 3.4 % of T, inside ref. 37's chosen 2.7-3.85 %) (decided 2026-12-04) |
 | D8 | Scaling | **Geometric scaling, nothing fitted from particle data:** `(x, y, z - depth/2) / R`, `r / r_large`, with R = half the diameter inside liners, `depth` and `r_large` **read from the run's scenario / manifest** (SAG_A: R = 5.355 m, depth 0.6 m, r_large 0.06985 m), never written in the code; saved with the model and inverted on its output. Per-axis standardisation rejected (decided 2026-12-04) |
 | D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate", on **every frame**; a failing run is **refused, not repaired**; a refused training run stops processing with a report, its replacement (next-ranked, D11) named explicitly; window placed on all three signals (6.0 s), runs accepted on kinetic energy in both conditions, power and angle recorded (decided 2026-12-05/06) |
-| D10 | Outputs | One processed dataset per trained model (training arrays + validation split + a manifest); target runs are referenced, not copied; every processed folder gets a row in `docs/data_provenance.md` |
+| D10 | Outputs | **Pre-built** processed dataset per trained model (window, scaled training / validation arrays, manifest) and **reference-band files** per initial condition, written before any training or prediction; DEM truth and seed frames referenced, not copied; every processed folder gets a row in `docs/data_provenance.md` (decided 2026-12-06) |
 
 ## Evidence
 
@@ -399,11 +398,36 @@ the next run, and the manifest records the refusal and the replacement
 
 ### Outputs (D10)
 
-Per trained model: training and validation arrays (already scaled), the
-particle ids on each side of the split, and a manifest: source run and
-its commit / material-set id, frames and times used, Delta t_RNN,
-`frames_in`, scaling constants, split seed, the processing commit. Target
-runs are referenced by path (an 85 s SIC run is 1.4 GB of frames; no
+```
+data/processed/
+  sag_a_train_rmic_s<k>/   one per trained model (2)
+    window.npz             the 20 training frames, unscaled: id, x y z, vx vy vz, r
+                           (velocities for the SR fit)
+    samples.npz            scaled X (samples, 15, 4), y (samples, 3), particle id
+                           per sample, train / validation flag
+    manifest.json
+  sag_a_train_sic_s<k>/
+  sag_a_band_rmic/         one per initial condition (2)
+    band.parquet           Lacey and radial: mean, min, max of the 5 replicates per
+                           predicted frame; speed and granular temperature: quantiles
+                           per replicate at the snapshot times
+    manifest.json
+```
+
+Manifests: source runs (paths, material-set id, mill, DEM code commit);
+integrity results (D9, with power and angle in the window); D11 scores of
+the five replicates and the chosen run (and any refusal / named
+replacement); measured T and Delta t_RNN; m = 20, n = 15, training and
+seed frames; scaling constants (R, depth, r_large); split seed and
+validation particle ids; the processing commit. Size: ~25 MB of samples
+and ~10 MB of window per model.
+
+**Pre-built, not rebuilt at each training:** the arrays and manifest
+prove exactly what each model saw (these samples, this split, this
+scaling) for 35 MB. **Bands as files:** the yardstick is fixed once,
+before any prediction, so it cannot drift if the metric code changes
+(C17-9) or be adjusted after seeing results. Target runs are referenced
+by path and frame numbers (an 85 s SIC run is 1.4 GB of frames; no
 copies). The separate `train_data_dir` copy of the window frames is then
 unnecessary.
 
