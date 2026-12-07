@@ -44,7 +44,7 @@ def pipeline_stages(path):
     xs = [1.0 + 2.0 * i for i in range(7)]
     chain = [
         ("stage", "Simulation\ndo_simulate"),
-        ("data", "raw CSV frames\nraw_data_dir"),
+        ("data", "DEM run folders\nyade_runs/<run>"),
         ("stage", "Data processing\ndo_process"),
         ("data", "parquet frames\ndata_dir"),
         ("stage", "Prediction\ndo_predict"),

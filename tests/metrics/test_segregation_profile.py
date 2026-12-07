@@ -18,12 +18,11 @@ def _frame(x, y, z, r):
 # --- Tests -------------------------------------------------------------------
 
 
-def test_radial_bin_edges_span_zero_to_max():
-    df = _frame(x=[0.0, 3.0, 4.0], y=[0.0, 4.0, 0.0], z=[0.0, 0.0, 0.0], r=[0.1, 0.1, 0.1])
-    edges = sp.radial_bin_edges(df, n_bins=4)
+def test_mill_radial_bin_edges_span_zero_to_mill_radius():
+    edges = sp.mill_radial_bin_edges(5.355, n_bins=12)
     assert edges[0] == 0.0
-    assert edges[-1] == 5.0  # max radial dist = sqrt(3^2+4^2) = 5
-    assert len(edges) == 5
+    assert edges[-1] == 5.355
+    assert len(edges) == 13
 
 
 def test_radial_fraction_profile_matches_expected_bins():
@@ -56,7 +55,8 @@ def test_axial_fraction_profile_uses_signed_distance():
 
 
 def test_radial_fraction_profile_respects_custom_center():
-    # Particle at (5, 5) is at radial distance 0 from center (5, 5).
+    # Particle at (5, 5) is at radial distance 0 from center (5, 5): first bin.
     df = _frame(x=[5.0], y=[5.0], z=[0.0], r=[0.2])
-    edges = sp.radial_bin_edges(df, center_x=5.0, center_y=5.0, n_bins=1)
-    assert edges[-1] == 0.0
+    edges = sp.mill_radial_bin_edges(1.0, n_bins=2)
+    profile = sp.radial_fraction_profile(df, 0.2, edges, center_x=5.0, center_y=5.0)
+    assert list(profile["n_particles"]) == [1, 0]

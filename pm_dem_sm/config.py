@@ -82,6 +82,21 @@ LIFTER_FACE_ANGLE_DEG = 35.0
 #: (``MillGeometry.diameter_m``).
 MILL_DIAMETER_M = SHELL_DIAMETER_M - 2.0 * LINER_PLATE_THICKNESS_M
 
+#: Shared metric definition (C17-9), used by the DEM post-processing and the
+#: metrics stage alike: Lacey and granular-temperature cubic cells of 0.3 m
+#: (two cells across the 0.6 m slice) with at least 15 particles, on a grid
+#: anchored to the mill (origin at x = -R, y = -R, z = 0), and the radial
+#: large-particle fraction in 12 equal bins from the axis to the radius inside
+#: liners (docs/scientific_rationale/14_dataset_runs_and_recording.md,
+#: 17_data_processing.md).
+METRIC_CELL_SIZE_M = 0.3
+METRIC_MIN_PARTICLES_PER_CELL = 15
+METRIC_RADIAL_BINS = 12
+
+#: The production dataset runs (relative to the repository root): RMIC seeds
+#: 1-5 (20 s), SIC seeds 0-4 (85 s) (docs/data_provenance.md).
+_RUNS = "data/raw/yade_runs"
+
 #: Rock particle diameter (m); 2.75 inches
 #: (docs/scientific_rationale/12_charge_fill_and_particles.md).
 ROCK_DIAM_M = 0.06985
@@ -252,20 +267,23 @@ class MetricsOptions:
         center_x: Mill central-axis X coordinate (m).
         center_y: Mill central-axis Y coordinate (m).
         center_z: Axial reference point (m) for the axial profile.
-        n_radial_bins: Number of equal-width radial bins.
+        n_radial_bins: Number of equal-width radial bins, 0 to ``mill_radius_m``.
         n_axial_bins: Number of equal-width axial bins.
+        mill_radius_m: Mill radius inside liners (m): the outer edge of the
+            radial bins and, with ``center_x`` / ``center_y``, the origin of
+            the cell grid (``x = center_x - R``, ``y = center_y - R``, ``z = 0``),
+            so ground-truth and predicted frames share one grid (C17-9).
     """
 
-    # Two cells across the 0.6 m slice
-    # (docs/scientific_rationale/14_dataset_runs_and_recording.md).
-    cell_size: float = 0.3
-    min_particles_per_cell: int = 15
+    cell_size: float = METRIC_CELL_SIZE_M
+    min_particles_per_cell: int = METRIC_MIN_PARTICLES_PER_CELL
     metrics_dt: float = 0.05
     center_x: float = 0.0
     center_y: float = 0.0
     center_z: float = 0.0
-    n_radial_bins: int = 12
+    n_radial_bins: int = METRIC_RADIAL_BINS
     n_axial_bins: int = 12
+    mill_radius_m: float = MILL_DIAMETER_M / 2.0
 
 
 @dataclass
@@ -353,6 +371,71 @@ class VisualizationOptions:
 
 
 @dataclass
+class ProcessingOptions:
+    """Processed datasets and reference bands for the surrogate (topic 17, phase 6).
+
+    For each initial condition the stage gates its five replicates (D9),
+    measures the trajectory period T on the RMIC replicates and sets
+    Delta t_RNN (D7), ranks the replicates on the training window and picks
+    the most representative (D11), then writes the training dataset of the
+    chosen run and the reference bands of all accepted runs (D10), see
+    :mod:`pm_dem_sm.data_processing.run_data_processing` and
+    docs/scientific_rationale/17_data_processing.md. Option names are unique
+    across groups (CLI flags are flat); list fields are set in JSON only.
+
+    Attributes:
+        rmic_runs: RMIC replicate run directories, in seed order (relative
+            paths are taken from the repository root).
+        sic_runs: SIC replicate run directories, in seed order.
+        processed_dir: Where the processed folders are written.
+        name_prefix: Prefix of the processed folder names.
+        window_start_s: Training-window placement (s): the first window frame
+            is one RNNSR step after it (6.0 s at SAG_A, C14-5).
+        train_frames: Frames in the training window (m = 20, Kishida).
+        period_start_s: Start of the span for the period T (s).
+        period_end_s: End of the span for T (s); must exceed T (>= 14 s at
+            SAG_A); RMIC runs end at 20 s.
+        period_fraction: Delta t_RNN <= this fraction of T (0.04, Kishida 2025b).
+        validation_fraction: Fraction of each species' particles held out for
+            validation (D6).
+        split_seed: Seed of the validation split.
+        sic_ke_tolerance: SIC window check: largest relative deviation of a
+            one-second kinetic-energy mean from the following level (D9).
+        sic_reference_span_s: Length of the span after the window that sets
+            that level (s).
+        snapshot_times_s: Times (s) of the speed / granular-temperature
+            snapshots of the bands; fixed by the acceptance-criteria topic
+            (empty until then: no snapshot band is written).
+        rmic_replacement: Run directory to train on instead of the refused
+            top-ranked RMIC replicate (named after the stage reported it).
+        sic_replacement: The same for SIC.
+        overwrite: Replace existing processed folders.
+    """
+
+    rmic_runs: list[str] = field(
+        default_factory=lambda: [f"{_RUNS}/sag_a_dataset_rmic_s{i}" for i in range(1, 6)]
+    )
+    sic_runs: list[str] = field(
+        default_factory=lambda: [f"{_RUNS}/sag_a_dataset_sic_s{i}" for i in range(5)]
+    )
+    processed_dir: Path = PROCESSED_DIR
+    name_prefix: str = "sag_a"
+    window_start_s: float = 6.0
+    train_frames: int = 20
+    period_start_s: float = 6.0
+    period_end_s: float = 20.0
+    period_fraction: float = 0.04
+    validation_fraction: float = 0.1
+    split_seed: int = 0
+    sic_ke_tolerance: float = 0.10
+    sic_reference_span_s: float = 5.0
+    snapshot_times_s: list[float] = field(default_factory=list)
+    rmic_replacement: str | None = None
+    sic_replacement: str | None = None
+    overwrite: bool = False
+
+
+@dataclass
 class ExperimentConfig:
     """Knobs for one reproducible run of the study: DEM simulation through surrogate validation.
 
@@ -366,7 +449,6 @@ class ExperimentConfig:
         data_dir: Ground-truth parquet frames (prediction seed and metrics).
         train_data_dir: Short-time parquet frames used for training and for
             the SR velocity field.
-        raw_data_dir: Raw DEM CSV dumps converted by ``do_process``.
         frame_glob: Glob pattern for ground-truth frame files.
         feature_cols: Per-timestep model input columns.
         model_path: Saved model path (``.keras``, ``.h5``, or SavedModel dir).
@@ -377,11 +459,11 @@ class ExperimentConfig:
             :class:`~pm_dem_sm.simulation.scenario.SimulationScenario`);
             ``None`` uses the scenario defaults.
         dem_run_dir: Output directory for ``do_simulate``; ``None`` uses
-            ``data/raw/yade_runs/<scenario name>``. Frames land in its
-            ``frames/`` subdirectory -- point ``raw_data_dir`` there for
-            ``do_process``.
+            ``data/raw/yade_runs/<scenario name>``; its frames are already
+            parquet (the DEM stage converts them).
         do_simulate: Run the DEM simulation stage.
-        do_process: Run the raw-CSV-to-parquet stage.
+        do_process: Build the processed datasets and reference bands
+            (``processing``).
         do_train: Run the training stage.
         do_predict: Run the prediction stage.
         do_metrics: Run the metrics stage.
@@ -392,12 +474,12 @@ class ExperimentConfig:
         stochastic: SR (stochastic-random) perturbation settings.
         computing_speed: DEM reference times for the computing-speed metric.
         visualization: Figure and animation settings.
+        processing: Processed datasets and reference bands (``do_process``).
     """
 
     # Data
     data_dir: Path = PROCESSED_DIR / DEFAULT_DATASET
     train_data_dir: Path = PROCESSED_DIR / DEFAULT_TRAIN_DATASET
-    raw_data_dir: Path = RAW_DIR
     frame_glob: str = "frame_*.parquet"
     feature_cols: list[str] = field(default_factory=lambda: list(FEATURE_COLS))
 
@@ -424,6 +506,7 @@ class ExperimentConfig:
     stochastic: StochasticOptions = field(default_factory=StochasticOptions)
     computing_speed: ComputingSpeedOptions = field(default_factory=ComputingSpeedOptions)
     visualization: VisualizationOptions = field(default_factory=VisualizationOptions)
+    processing: ProcessingOptions = field(default_factory=ProcessingOptions)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize config fields; ``Path`` values become strings.
@@ -539,6 +622,7 @@ def _option_group_types() -> dict[str, type]:
         "stochastic": StochasticOptions,
         "computing_speed": ComputingSpeedOptions,
         "visualization": VisualizationOptions,
+        "processing": ProcessingOptions,
     }
 
 

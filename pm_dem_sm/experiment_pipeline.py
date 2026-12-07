@@ -105,7 +105,7 @@ def run_experiment_pipeline(config: ExperimentConfig | None = None, **overrides)
     if config.do_process:
         step += 1
         stage(step, n_stages, "Data Processing")
-        results["data_processing"] = run_data_processing.process_frames(config)
+        results["data_processing"] = run_data_processing.process_datasets(config)
 
     if config.do_train:
         step += 1

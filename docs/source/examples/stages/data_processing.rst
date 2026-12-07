@@ -1,48 +1,55 @@
 Data processing
 ===============
 
-:mod:`pm_dem_sm.data_processing` turns raw DEM CSV dumps into parquet
-frames and parquet frames into a supervised dataset for the GRU.
+:mod:`pm_dem_sm.data_processing` turns DEM run folders into processed
+training datasets and reference bands, and frames into a supervised dataset
+for the GRU.
 
-CSV to parquet, with an integrity check
----------------------------------------
+Processed datasets and reference bands
+--------------------------------------
 
-The pipeline's ``do_process`` stage, on its own. Converts every CSV in
-``raw_data_dir`` into ``data_dir``, then checks the particle inventory:
+The pipeline's ``do_process`` stage
+(:func:`~pm_dem_sm.data_processing.run_data_processing.process_datasets`)
+turns the five DEM replicates of each initial condition into the files the
+surrogate is trained and judged with
+(``docs/scientific_rationale/17_data_processing.md``). The DEM runs already
+hold parquet frames (the DEM stage converts them), so nothing is copied:
 
 .. code-block:: python
 
-   from pathlib import Path
    from pm_dem_sm import ExperimentConfig
-   from pm_dem_sm.data_processing.run_data_processing import process_frames
+   from pm_dem_sm.config import ProcessingOptions
+   from pm_dem_sm.data_processing.run_data_processing import process_datasets
 
-   cfg = ExperimentConfig(
-       raw_data_dir=Path("data/raw/sic_csv_frames"),
-       data_dir=Path("data/processed/sic_dataset_20s_dt0p0001_parquet"),
-   )
-   result = process_frames(cfg)
-   report = result["integrity_report"]
+   cfg = ExperimentConfig(processing=ProcessingOptions())  # SAG_A production runs
+   summary = process_datasets(cfg)
+   summary["time_step"]  # stride 3 frames = 0.15 s: 4 % of T ~4.4 s
+   summary["rmic"]["chosen_run"], summary["rmic"]["ranking"]
 
-Or call the two steps directly:
+It measures the trajectory period T and the time step
+(:mod:`~pm_dem_sm.data_processing.period`), gates every frame of every run
+(:mod:`~pm_dem_sm.data_processing.integrity`), ranks the replicates on the
+training window and builds the bands (:mod:`~pm_dem_sm.data_processing.bands`),
+and writes, per condition, ``<prefix>_train_<condition>_s<seed>/``
+(``window.npz``, ``samples.npz`` in mill radii
+(:mod:`~pm_dem_sm.data_processing.scaling`), split by particle, and
+``manifest.json``) and ``<prefix>_band_<condition>/`` (``band.parquet``,
+``manifest.json``). If the top-ranked replicate is refused, the stage stops
+and names the next one; set ``processing.rmic_replacement`` (or
+``sic_replacement``) to train on it. From the command line:
+``pm-dem-sm ml-pipeline --config <json>`` with ``"do_process": true`` and a
+``"processing"`` object (the run lists are set in JSON only).
 
-.. code-block:: python
-
-   from pm_dem_sm.data_processing.convert import convert_folder_csv_to_parquet
-   from pm_dem_sm.data_processing.integrity import report_particle_integrity
-
-   convert_folder_csv_to_parquet(
-       "data/raw/sic_csv_frames",
-       "data/processed/sic_dataset_20s_dt0p0001_parquet",
-   )
-   report = report_particle_integrity("data/processed/sic_dataset_20s_dt0p0001_parquet")
-
-``report`` has one row per file and one column per distinct radius, holding
-particle counts. A healthy bidisperse export has the same inventory in every
-frame:
+The gate on its own:
 
 .. code-block:: python
 
-   print(report.std())  # ~0 for every radius
+   from pm_dem_sm.data_processing import integrity
+
+   report = integrity.check_run(
+       "data/raw/yade_runs/sag_a_dataset_rmic_s1", "rmic", 6.0, 9.0
+   )
+   report["passed"], report["checks"]["interval"]["value"]["joins"]
 
 Loading frames
 --------------

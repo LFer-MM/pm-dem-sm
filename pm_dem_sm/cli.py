@@ -28,7 +28,7 @@ from collections.abc import Sequence
 from dataclasses import fields
 from pathlib import Path
 import sys
-from typing import Any, get_type_hints
+from typing import Any, get_origin, get_type_hints
 
 from .config import DEM_BACKENDS, ExperimentConfig, _option_group_types
 from .simulation import launcher
@@ -290,7 +290,10 @@ def _add_ml_pipeline_arguments(parser: argparse.ArgumentParser) -> None:
 
     for group_name, group_cls in group_types.items():
         arg_group = parser.add_argument_group(group_name)
+        hints = get_type_hints(group_cls)
         for sf in fields(group_cls):
+            if get_origin(hints[sf.name]) is list:
+                continue  # lists (run folders, snapshot times) are set in JSON only
             _add_config_flag(arg_group, sf, group_cls)
 
 

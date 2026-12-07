@@ -1,4 +1,4 @@
-"""Shared test helpers: synthetic parquet frames and a small metrics config.
+"""Shared test helpers: synthetic parquet frames, DEM run folders and a small metrics config.
 
 Importable from any test module as ``helpers`` (``tests/`` is on pytest's
 ``pythonpath``; see ``pyproject.toml``).
@@ -6,10 +6,104 @@ Importable from any test module as ``helpers`` (``tests/`` is on pytest's
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
 from pm_dem_sm.config import ExperimentConfig, MetricsOptions, PredictionOptions
+from pm_dem_sm.simulation.scenario import load_scenario
+
+
+def write_dataset_run(
+    run_dir,
+    *,
+    n_small=40,
+    n_large=10,
+    duration_s=4.0,
+    interval_s=0.05,
+    period_s=2.0,
+    seed=0,
+    kinetic=None,
+    validation=None,
+    v7_kinetic_s=1.0,
+):
+    """Write a synthetic DEM ``dataset`` run folder in the smoke-test mill.
+
+    Particles orbit the mill axis at ``period_s`` (radii 0.2-0.8 m, a phase
+    each), at a fixed ``z`` inside the 0.2 m slice, so every frame has the
+    same ids and the trajectory period is known. Writes ``manifest.json``
+    (the smoke scenario as a ``dataset`` run with these counts, ``dt_s``
+    2.5e-5), ``validation.json``, ``frames_index.csv`` (2,000 DEM steps per
+    0.05 s frame), ``frames/frame_*.parquet``, ``mill_log.csv`` and
+    ``analysis/`` (Lacey and radial fraction, constant).
+
+    Args:
+        run_dir: Destination run directory (created).
+        n_small: Small particles (radius 0.03 m).
+        n_large: Large particles (radius 0.05 m).
+        duration_s: Recorded time (s).
+        interval_s: Frame interval (s).
+        period_s: Orbit period (s).
+        seed: RNG seed for radii, phases and z.
+        kinetic: Optional function of time (s) -> kinetic energy (J) for the
+            mill log; constant 50 J if ``None``.
+        validation: Optional ``validation.json`` content; every check
+            ``pass`` if ``None``.
+        v7_kinetic_s: V7 kinetic-energy quasi-steady time (s) in the
+            validation file.
+
+    Returns:
+        pathlib.Path: ``run_dir``.
+    """
+    run_dir = Path(run_dir)
+    smoke = Path(__file__).resolve().parents[1] / "configs" / "simulation" / "smoke_test.json"
+    scen = load_scenario(smoke).to_dict()
+    scen["run"] = {"type": "dataset", "ic_dir": "x"}
+    scen["seed"] = seed
+    scen["species"][0]["count"], scen["species"][1]["count"] = n_small, n_large
+    (run_dir / "frames").mkdir(parents=True)
+    (run_dir / "analysis").mkdir()
+    (run_dir / "manifest.json").write_text(json.dumps({"scenario": scen, "dt_s": 2.5e-5}))
+    if validation is None:
+        v7 = {"kinetic_s": v7_kinetic_s, "power_s": 1.0, "angle_s": 1.0}
+        validation = {"V2": {"status": "pass"}, "V7": {"status": "pass", "value": v7}}
+    (run_dir / "validation.json").write_text(json.dumps(validation))
+
+    rng = np.random.default_rng(seed)
+    n = n_small + n_large
+    ids = np.arange(n)
+    r = np.array([0.03] * n_small + [0.05] * n_large)
+    rho = rng.uniform(0.2, 0.8, n)
+    phase = rng.uniform(0, 2 * np.pi, n)
+    z = rng.uniform(0.06, 0.14, n)
+    w = 2 * np.pi / period_s
+    n_frames = int(round(duration_s / interval_s))
+    times = np.arange(n_frames) * interval_s
+    for k, t in enumerate(times):
+        a = phase + w * t
+        xyz = np.column_stack([rho * np.cos(a), rho * np.sin(a), z])
+        v = np.column_stack([-rho * w * np.sin(a), rho * w * np.cos(a), np.zeros(n)])
+        write_frame(run_dir / "frames" / f"frame_{k:05d}.parquet", ids, xyz, r, v=v)
+    steps = int(round(interval_s / 2.5e-5))
+    index = {"frame": range(n_frames), "time": times, "iter": np.arange(n_frames) * steps}
+    pd.DataFrame(index).to_csv(run_dir / "frames_index.csv", index=False)
+
+    lt = np.arange(0.0, duration_s, 0.05)
+    ke = np.full(lt.size, 50.0) if kinetic is None else np.array([kinetic(t) for t in lt])
+    log = {"time": lt, "stage": "record", "kinetic_J": ke, "power_kW": 3.0, "angle_all_deg": 60.0}
+    pd.DataFrame(log).to_csv(run_dir / "mill_log.csv", index=False)
+    lacey = {"frame": range(n_frames), "time": times, "lacey": 0.9, "cells": 4}
+    pd.DataFrame(lacey).to_csv(run_dir / "analysis" / "lacey.csv", index=False)
+    radial = [
+        {"frame": k, "time": t, "layer": "all", "bin": b, "bin_center": 0.05 + 0.1 * b}
+        | {"fraction_large": 0.2, "n_particles": 5}
+        for k, t in enumerate(times)
+        for b in range(12)
+    ]
+    pd.DataFrame(radial).to_parquet(run_dir / "analysis" / "radial_fraction.parquet", index=False)
+    return run_dir
 
 
 def write_frame(path, ids, xyz, r=None, v=None):
@@ -76,7 +170,9 @@ def metrics_config(tmp_path, with_pred):
 
     out_dir = tmp_path / "out"
     if with_pred:
-        write_frames(out_dir / "pred_frames", n_frames=2, seed=1, start_idx=10, prefix="pred_frame")
+        write_frames(
+            out_dir / "pred_frames", n_frames=2, seed=1, start_idx=10, prefix="pred_frame"
+        )
 
     return ExperimentConfig(
         data_dir=data_dir,

@@ -59,7 +59,7 @@ def compute_lacey_over_dir(frames_dir, pattern, frame_re, tracer_r, config, out_
         frame_idx = lacey.extract_frame_index(pth, frame_re)
         df = pd.read_parquet(pth)
         M, n_cells, p_global, mean_n = lacey.lacey_index_for_frame(
-            df, config.metrics.cell_size, tracer_r, config.metrics.min_particles_per_cell
+            df, config.metrics.cell_size, tracer_r, config.metrics.min_particles_per_cell, _cell_origin(config)
         )
         rows.append(
             {
@@ -92,7 +92,7 @@ def compute_profile_over_dir(
         config: Supplies ``metrics.center_x/center_y/center_z`` and ``metrics_dt``.
         radial_edges: Shared radial bin edges (same for every frame/directory
             being compared), from
-            :func:`~pm_dem_sm.metrics.segregation_profile.radial_bin_edges`.
+            :func:`~pm_dem_sm.metrics.segregation_profile.mill_radial_bin_edges`.
         axial_edges: Shared axial bin edges, from
             :func:`~pm_dem_sm.metrics.segregation_profile.axial_bin_edges`.
         out_prefix: Filename prefix for the two summary parquets written into
@@ -171,7 +171,7 @@ def compute_velocity_and_granular_temperature(frames_dir, pattern, frame_re, tra
 
     speed = velmet.velocity_speed_by_species(df_t, df_t1, dt, tracer_r)
     granular_temperature = velmet.granular_temperature_by_cell(
-        df_t, df_t1, dt, m.cell_size, m.min_particles_per_cell
+        df_t, df_t1, dt, m.cell_size, m.min_particles_per_cell, _cell_origin(config)
     )
     print(
         f"[{label}] Velocity/granular temperature at t={idx_t1 * m.metrics_dt:.3f}s "
@@ -224,9 +224,10 @@ def compute_metrics(config: ExperimentConfig) -> dict:
 
     Detects the tracer radius from the first ground-truth frame, then runs
     each metric on DEM frames and, when present, on predicted frames under
-    ``config.prediction.pred_frames_dir``. Radial/axial bin edges are derived
-    once from the first ground-truth frame so GT and predicted profiles share
-    the same bins.
+    ``config.prediction.pred_frames_dir``. Radial bins (0 to
+    ``metrics.mill_radius_m``) and the Lacey / granular-temperature cell grid
+    are anchored to the mill (C17-9), so GT and predicted frames share them;
+    axial bins are derived once from the first ground-truth frame.
 
     Args:
         config: Pipeline settings for data paths and metric parameters.
@@ -252,7 +253,7 @@ def compute_metrics(config: ExperimentConfig) -> dict:
         )
     }
 
-    radial_edges = segprofile.radial_bin_edges(first_gt, m.center_x, m.center_y, m.n_radial_bins)
+    radial_edges = segprofile.mill_radial_bin_edges(m.mill_radius_m, m.n_radial_bins)
     axial_edges = segprofile.axial_bin_edges(first_gt, m.center_z, m.n_axial_bins)
     results["radial_gt"], results["axial_gt"] = compute_profile_over_dir(
         config.data_dir, config.frame_glob, GT_FRAME_RE, tracer_r, config,
@@ -353,3 +354,9 @@ def _save_velocity_and_granular_temperature(frames_dir, result: dict) -> None:
     pd.DataFrame({"granular_temperature": result["granular_temperature"]}).to_parquet(
         temp_path, index=False
     )
+
+
+def _cell_origin(config):
+    """Mill-anchored cell-grid origin from the metrics settings (C17-9)."""
+    m = config.metrics
+    return lacey.mill_cell_origin(m.mill_radius_m, m.center_x, m.center_y)

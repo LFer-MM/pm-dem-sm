@@ -57,11 +57,19 @@ Data processing
    :members:
    :show-inheritance:
 
-.. automodule:: pm_dem_sm.data_processing.convert
+.. automodule:: pm_dem_sm.data_processing.integrity
    :members:
    :show-inheritance:
 
-.. automodule:: pm_dem_sm.data_processing.integrity
+.. automodule:: pm_dem_sm.data_processing.period
+   :members:
+   :show-inheritance:
+
+.. automodule:: pm_dem_sm.data_processing.scaling
+   :members:
+   :show-inheritance:
+
+.. automodule:: pm_dem_sm.data_processing.bands
    :members:
    :show-inheritance:
 
