@@ -45,8 +45,59 @@ def build_supervised_dataset(pos, rad, frames_in):
     return np.concatenate(Xs), np.concatenate(Ys)
 
 
+def particle_split(radii, val_fraction=0.1, seed=0):
+    """Choose the validation particles, stratified by species (C17-4, D6).
+
+    Each particle is one time series (the GRU sees only its own history), so
+    validation holds out **whole particles**: every window of a validation
+    particle is unseen in training. ``round(val_fraction * n)`` particles of
+    each radius are drawn with a fixed seed.
+
+    Args:
+        radii: Radius of each particle, in the particle order of the arrays.
+        val_fraction: Fraction of each species held out.
+        seed: RNG seed.
+
+    Returns:
+        numpy.ndarray: Boolean mask, True for validation particles.
+    """
+    radii = np.round(np.asarray(radii, float), 9)
+    rng = np.random.default_rng(seed)
+    mask = np.zeros(len(radii), bool)
+    for value in np.unique(radii):
+        members = np.flatnonzero(radii == value)
+        n_val = int(round(val_fraction * len(members)))
+        mask[rng.choice(members, size=n_val, replace=False)] = True
+    return mask
+
+
+def split_by_particle(X, y, val_mask):
+    """Split the samples of :func:`build_supervised_dataset` by particle.
+
+    Samples are laid out window by window, ``N`` particles each, so sample
+    ``s`` belongs to particle ``s % N``.
+
+    Args:
+        X: Inputs, first axis samples.
+        y: Targets aligned with ``X``.
+        val_mask: Per-particle validation mask from :func:`particle_split`.
+
+    Returns:
+        tuple: ``(X_train, y_train, X_val, y_val)``.
+    """
+    n = len(val_mask)
+    if len(X) % n:
+        raise ValueError(f"{len(X)} samples are not a whole number of windows of {n} particles")
+    sample_val = np.tile(np.asarray(val_mask, bool), len(X) // n)
+    return X[~sample_val], y[~sample_val], X[sample_val], y[sample_val]
+
+
 def train_test_split(X, y, val_fraction=0.1, seed=0):
     """Shuffle and split arrays into train/validation subsets.
+
+    Superseded by :func:`particle_split` / :func:`split_by_particle` (C17-4):
+    a split by sample puts a particle's near-identical windows on both sides.
+    Kept until training reads the processed datasets (phase 7).
 
     Args:
         X: Feature array (first axis is samples).
