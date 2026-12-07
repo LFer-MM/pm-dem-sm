@@ -407,6 +407,35 @@ runs are referenced by path (an 85 s SIC run is 1.4 GB of frames; no
 copies). The separate `train_data_dir` copy of the window frames is then
 unnecessary.
 
+**Reference bands** (per initial condition): for each metric, the mean
+and the **min-max envelope of the five DEM replicates** (with five runs a
+standard deviation is a rough estimate; the envelope states exactly how
+far the runs ranged). The band is the yardstick; how close a prediction
+must be (the acceptance criteria) is the next topic.
+
+| Metric | Band form | DEM values | As in Kishida |
+|---|---|---|---|
+| Lacey mixing index | time series at every predicted time (every 0.15 s from 9.15 s: frames 183, 186, ...; RMIC 73, SIC 506 points) | `analysis/lacey.csv` (exists) | Figs. 7, 10: over time |
+| Radial large-particle fraction | time series, per radial bin (12 rings) | `analysis/radial_fraction.parquet` (exists) | Figs. 8b, 11b: profiles at chosen times |
+| Speed distribution, balls / rocks | **snapshots** at chosen times (the end of each prediction, plus one intermediate time), distribution quantiles per replicate | to compute (C17-11) | Fig. 9a: distributions at 10 s |
+| Granular temperature | **snapshots**, per-cell values on the Lacey cells (0.3 m, >= 15 particles), quantiles per replicate | to compute (C17-11) | Fig. 9b: boxplots at 10 s, cells of the Lacey size |
+
+**Velocity definition (our choice, stated).** The RNNSR outputs
+positions only, and neither Kishida paper states how its particle
+velocities were obtained for Figs. 9 (core) and 11-12 (ref. 37); both
+refer to their refs. [42, 43] for granular temperature. Velocities are
+therefore defined here as the **position change over one step,
+(x(t + Delta t_RNN) - x(t)) / Delta t_RNN with Delta t_RNN = 0.15 s, for
+the DEM and the prediction alike** (`metrics/velocity_metrics.py:99`
+already does this from two id-matched frames): the surrogate has no other
+velocity, and the comparison is only like for like if the DEM is measured
+the same way. Measured on RMIC s1 at 9.0 s, the choice matters little for
+speeds (median: DEM instantaneous 4.09, over 0.05 s 4.03, over 0.15 s
+4.02 m/s; P99 11.09 / 10.89 / 10.45 m/s: the 0.15 s average smooths the
+fastest moments by ~6 %), more for granular temperature, a variance of
+velocity fluctuations. The DEM bands use frames 0.15 s apart, never the
+recorded instantaneous `vx, vy, vz`.
+
 ## Verdict and how to defend it
 
 "As in Kishida et al. (2025), the surrogate is trained on 20 frames of a
@@ -442,6 +471,13 @@ model."
 - **Pooled training** (several RMIC windows in one model): an extension
   beyond Kishida; only if the chosen-run model falls outside the band in a
   way that suggests it learned one packing.
+- **Kishida's velocity definition:** add their refs. [42, 43] (the first
+  RNNSR papers, cited for granular temperature) to Zotero to check how
+  they obtain RNNSR and DEM velocities; if they differ from ours, report
+  it. Our definition stands on its own reasoning (Analysis, "Outputs").
+- **Snapshot times** for the speed and granular-temperature bands: the
+  end of each prediction plus one intermediate time; fix before any
+  prediction (acceptance-criteria topic).
 - Acceptance criteria for the predictions (per metric, against the
   replicate scatter): next topic.
 
@@ -451,6 +487,7 @@ model."
 |---|---|---|---|
 | C17-1 | Integrity gate (D9) per run, refusing failing runs | `integrity.py` counts radii only | First |
 | C17-9 | One shared definition of the DEM and prediction metrics: `simulation/postprocess.py` (radial bins 0 to R = 5.355 m; Lacey 0.3 m / 15 written in the function) and `metrics/run_metrics.py` (radial bins 0 to the largest distance in the first frame, `segregation_profile.py:24`; Lacey from `config.metrics`) must use the same bins (0 to R) and cell settings, so the DEM band and the predictions are compared bin by bin | two drivers, different radial edges | Before C17-8 |
+| C17-11 | DEM speed distributions and granular temperature for the 10 production runs at the snapshot times, from positions 0.15 s apart (same code as for predictions, `metrics/velocity_metrics.py`), into the band files | metrics stage only ran on pre-calibration data | With C17-8 |
 | C17-8 | Replicate spread report and choice of run (D11): band per condition and metric, the chosen seed with its scores, written to the processed-data manifest | none | After C17-1, before training |
 | C17-2 | Run-based configuration: training run + window, list of target runs + seed frames, replacing `data_dir` / `train_data_dir` | one directory each (`config.py:398-399`) | With C17-5 |
 | C17-3 | Geometric scaling module (forward / inverse; R, depth and r_large read from the run's scenario / manifest, never hard-coded), used in training and prediction, saved with the model together with the mill it came from; prediction refuses a target run of a different mill | none | Before training |
