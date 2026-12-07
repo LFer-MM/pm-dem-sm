@@ -160,6 +160,27 @@ every archived file was read back without error (2,906 parquet, 829 CSV,
 25 JSON, 50 other). Their results are in topic 16 and
 `calibration/sensitivity_segregation.json`.
 
+## Processed data (`data/processed/`)
+
+Written by the data-processing stage (topic 17, phase 6) from the
+production datasets (set C). Each folder has a `manifest.json` with its
+source runs, the code commit, the gate results, T and Delta t_RNN, the
+frames used, the scaling constants and the validation split.
+
+| Folder | Made | Code | From | Content |
+|---|---|---|---|---|
+| `sag_a_train_rmic_s4/` | 2026-12-07 05:50 UTC | `03e1d0e` | `yade_runs/sag_a_dataset_rmic_s4` (ranked 1 of 5 on 6.0-9.0 s) | `window.npz` (frames 123-180, positions, velocities, radii), `samples.npz` (103,535 samples, mill radii, split by particle), 28 MB |
+| `sag_a_train_sic_s4/` | 2026-12-07 05:52 UTC | `03e1d0e` | `yade_runs/sag_a_dataset_sic_s4` (ranked 1 of 5) | the same for SIC, 28 MB |
+| `sag_a_band_rmic/` | 2026-12-07 05:50 UTC | `03e1d0e` | `sag_a_dataset_rmic_s1..s5` (all accepted) | `band.parquet`: Lacey and radial profile, mean / min / max of 5 at frames 183-399 (73) |
+| `sag_a_band_sic/` | 2026-12-07 05:52 UTC | `03e1d0e` | `sag_a_dataset_sic_s0..s4` (all accepted) | the same at frames 183-1698 (506) |
+
+**K12 (12-07):** first processing of the production datasets: all 10 runs
+accepted; T = 4.369 s -> Delta t_RNN = 3 frames (0.150028 s); training runs
+RMIC s4 and SIC s4. A first attempt on 12-06 stopped on float32 radii
+(fixed `b332697`, nothing written); a second one wrote the same folders with
+docs edited during the run (`code_dirty`), replaced by this clean run. The
+snapshot band is added once topic 18 fixes the snapshot times.
+
 ## Rules this file keeps
 
 - A folder made with an older parameter set is never overwritten; launchers

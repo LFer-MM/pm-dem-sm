@@ -175,7 +175,7 @@ was decided (D1-D11). Items C17-1 ... C17-11 are specified in its
 
 | Status | Items |
 |---|---|
-| Phase 6 -- processed datasets and reference bands (11; C17-2, C17-3, C17-7 in part) | C17-9, C17-1, C17-6, C17-10, C17-3 (module), C17-4, C17-11, C17-8, C17-5, C17-2 (processing part), C17-7 (processing part) |
+| Phase 6 -- processed datasets and reference bands (11; C17-2, C17-3, C17-7 in part) -- **done** (`bc32543` ... `03e1d0e`, run 2026-12-07) | C17-9, C17-1, C17-6, C17-10, C17-3 (module), C17-4, C17-11, C17-8, C17-5, C17-2 (processing part), C17-7 (processing part) |
 | Phase 7 -- training and prediction read the processed data (with the model topic) | C17-2 (training / prediction part), C17-3 (use in training / prediction), C17-7 (production configs) |
 
 ```

@@ -202,6 +202,27 @@ until 85 s) and would break the shared window, so the same 6.0-9.0 s
 window is used for both, as Kishida did. With Delta t_RNN = 0.15 s
 (3.2 % of the SIC period) the criterion holds for SIC too.
 
+### Production run (2026-12-07, phase 6)
+
+`pm-dem-sm ml-pipeline` with `do_process` on the 10 production datasets,
+code `03e1d0e` (clean), ~3 min:
+
+| | RMIC | SIC |
+|---|---|---|
+| Gate (D9) | 5 / 5 accepted | 5 / 5 accepted; the 35 s join of every run recorded |
+| T (s) | s1-s5: 4.375, 4.363, 4.365, 4.366, 4.378; **mean 4.369** | 4.75-4.76 (recorded) |
+| Delta t_RNN | **3 frames = 0.150028 s** (run mean; 3.4 % of T); the chosen window's own mean, used in Eq. 1: 0.150047 s | the same; 3.2 % of the SIC T |
+| Ranking on 6.0-9.0 s (score, lower = closer to the mean) | **s4 0.829**, s1 0.851, s5 1.003, s2 1.132, s3 1.184 | **s4 1.798**, s2 1.852, s0 2.058, s3 2.139, s1 2.152 |
+| Training run | `sag_a_train_rmic_s4` | `sag_a_train_sic_s4` |
+| Samples | 103,535 (93,180 train, 10,355 validation; 2,071 particles: 344 balls, 1,727 rocks) | the same |
+| Frames | window 123-180, seed 138-180, predicted 183-399 (73) | window 123-180, seed 138-180, predicted 183-1698 (506) |
+| Lacey band (max - min of 5) | median 0.000 (all runs capped at 1.0 until ~14 s), largest 0.007; mean 1.000 -> 0.995 | median 0.013, largest 0.041; mean 0.845 -> 0.919 |
+
+The RMIC choice is close to arbitrary, as expected (s4 and s1 within 3 %);
+the SIC choice separates s4 and s2 from the rest. No snapshot band yet
+(topic 18 sets the times). Folders, sizes and provenance:
+`docs/data_provenance.md`, K12.
+
 ### Choosing the training run (D11)
 
 The run is fixed **before any training, from DEM data only**, so it
