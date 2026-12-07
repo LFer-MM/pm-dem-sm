@@ -199,7 +199,7 @@ As a pipeline stage
    )
    print(results["dem_simulation"].returncode)
 
-Point ``raw_data_dir`` at the run's ``frames/`` directory for ``do_process``.
+The run's frames are parquet already; list the run folder in ``processing.rmic_runs`` / ``sic_runs`` for ``do_process``.
 
 Backends
 --------

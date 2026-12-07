@@ -28,7 +28,11 @@ import numpy as np
 import pandas as pd
 
 from ..config import METRIC_CELL_SIZE_M, METRIC_MIN_PARTICLES_PER_CELL, METRIC_RADIAL_BINS
-from ..metrics.lacey_mixing_index import lacey_index_for_frame, mill_cell_origin
+from ..metrics.lacey_mixing_index import (
+    detect_tracer_radius,
+    lacey_index_for_frame,
+    mill_cell_origin,
+)
 from ..metrics.segregation_profile import mill_radial_bin_edges, radial_fraction_profile
 from ..metrics.velocity_metrics import granular_temperature_by_cell, velocity_speed_by_species
 from .integrity import frame_times
@@ -81,21 +85,25 @@ def frame_metrics(df: pd.DataFrame, radius_m: float, r_large_m: float) -> tuple[
     Args:
         df: Frame with ``x``, ``y``, ``z``, ``r``.
         radius_m: Mill radius inside liners (m).
-        r_large_m: Large-particle radius (m), the tracer.
+        r_large_m: Large-particle radius (m), the tracer. Frames store radii
+            as float32, so the tracer is matched on the frame's own larger
+            radius (as the DEM post-processing does); ``r_large_m`` only
+            checks it.
 
     Returns:
         tuple: ``(lacey, fractions)`` with one fraction per radial bin (NaN
         for an empty bin).
     """
+    tracer = _tracer(df, r_large_m)
     lacey, _, _, _ = lacey_index_for_frame(
         df,
         METRIC_CELL_SIZE_M,
-        r_large_m,
+        tracer,
         METRIC_MIN_PARTICLES_PER_CELL,
         mill_cell_origin(radius_m),
     )
     edges = mill_radial_bin_edges(radius_m, METRIC_RADIAL_BINS)
-    profile = radial_fraction_profile(df, r_large_m, edges)
+    profile = radial_fraction_profile(df, tracer, edges)
     return lacey, profile["fraction_large"].to_numpy(float)
 
 
@@ -228,7 +236,7 @@ def snapshot_metrics(
     )
     df_t, df_t1 = read(frame_t), read(frame_t1)
     dt = float(times[frame_t1] - times[frame_t])
-    speed = velocity_speed_by_species(df_t, df_t1, dt, r_large_m)
+    speed = velocity_speed_by_species(df_t, df_t1, dt, _tracer(df_t, r_large_m))
     temperature = granular_temperature_by_cell(
         df_t,
         df_t1,
@@ -312,6 +320,14 @@ def snapshot_pairs(snapshot_times_s, times, predicted, stride: int) -> list[tupl
 
 
 # --- Private helper functions ------------------------------------------------
+
+
+def _tracer(df: pd.DataFrame, r_large_m: float) -> float:
+    """The frame's own large radius (float32 in the frames), checked against the scenario's."""
+    tracer = detect_tracer_radius(df["r"].to_numpy())
+    if not np.isclose(tracer, r_large_m, rtol=1e-5):
+        raise ValueError(f"largest radius in the frame {tracer} is not the scenario's {r_large_m}")
+    return tracer
 
 
 def _normalised(values: np.ndarray) -> np.ndarray:

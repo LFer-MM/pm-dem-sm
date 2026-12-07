@@ -95,3 +95,21 @@ def test_snapshot_band_and_pairs(tmp_path):
     assert len(out) == 2 * 3 * len(bands.SNAPSHOT_QUANTILES)
     assert (out["min"] <= out["mean"] + 1e-12).all() and (out["mean"] <= out["max"] + 1e-12).all()
     assert bands.snapshot_band(runs, [], scale.radius_m, scale.r_large_m).empty
+
+
+def test_float32_radii_are_matched_as_in_the_dem_frames():
+    rng = np.random.default_rng(0)
+    n = 4000
+    df = pd.DataFrame(
+        {
+            "x": rng.uniform(-2, 2, n),
+            "y": rng.uniform(-2, 2, n),
+            "z": rng.uniform(0.0, 0.6, n),
+            "r": rng.choice(np.array([0.034925, 0.06985], np.float32), n),
+        }
+    )
+    lacey, radial = bands.frame_metrics(df, 5.3564, 0.06985)
+    assert 0.0 < lacey <= 1.0
+    assert np.nanmax(radial) > 0.0
+    with pytest.raises(ValueError, match="scenario"):
+        bands.frame_metrics(df, 5.3564, 0.05)

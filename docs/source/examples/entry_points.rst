@@ -57,7 +57,7 @@ In run order, each gated by a ``do_*`` flag:
      - YADE scenario script -> raw CSV frames
    * - Data processing
      - ``do_process`` (off)
-     - ``raw_data_dir`` CSVs -> ``data_dir`` parquet frames
+     - DEM run folders (``processing``) -> ``data/processed/`` training datasets + reference bands
    * - Training
      - ``do_train`` (off)
      - ``train_data_dir`` -> ``model_path`` + ``<name>.history.json``
