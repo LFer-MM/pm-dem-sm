@@ -55,9 +55,10 @@ predictions.
 
 | Where | What |
 |---|---|
-| `data/processed/sag_a_band_{rmic,sic}/band.parquet` | Lacey (capped) and per-frame radial profiles of the five replicates at every predicted frame (phase 6, `03e1d0e`); no snapshot rows yet |
-| `metrics/lacey_mixing_index.py` | `lacey_index_for_frame` clips M to [0, 1] |
-| `config.py` | `ProcessingOptions.snapshot_times_s`: one list for both conditions, empty |
+| `data/processed/sag_a_band_{rmic,sic}/` | `band.parquet`: Lacey (uncapped) and per-frame radial profiles of the five replicates at every predicted frame; `snapshots.parquet`: speed and granular-temperature quantiles and the radial profile pooled over the revolution ending at each snapshot (C18-1, C18-2; rebuilt after the phase 6 run, see `docs/data_provenance.md`) |
+| `metrics/lacey_mixing_index.py` | `lacey_index_for_frame(..., clip=True)`: the bands call it with `clip=False` (C18-1) |
+| `config.py` | `ProcessingOptions.rmic_snapshot_times_s` [15.0, 19.5], `sic_snapshot_times_s` [20.0, 50.0, 81.5] (C18-2) |
+| `data_processing/bands.py` | `revolution_frames`, `window_radial_profile`, radial rows in `snapshot_band` (C18-2) |
 | `metrics/run_metrics.py` | Ground-truth speed / granular temperature from the last two **consecutive** frames; predictions' metrics and the criteria: not written |
 
 ## Analysis
@@ -180,8 +181,8 @@ requirement."
 
 | ID | Change | Current code | When |
 |---|---|---|---|
-| C18-1 | Uncapped Lacey: a `clip` option in `lacey_index_for_frame`, off for the bands and the criteria, on for plots and the DEM's V7 check | always clipped | Before the bands are rebuilt |
-| C18-2 | Snapshot times per condition (RMIC 15.0 / 19.5 s, SIC 20 / 50 / 81.5 s) in `ProcessingOptions`; radial profiles averaged over the revolution ending at each snapshot in the band; rebuild the bands (uncapped Lacey, snapshot rows) | one list, empty; per-frame radial only | Before any prediction |
+| C18-1 | Uncapped Lacey: a `clip` option in `lacey_index_for_frame`, off for the bands and the criteria, on for plots and the DEM's V7 check | Done (C18-1/2 commit on branch `topic-18-acceptance`) | Before the bands are rebuilt |
+| C18-2 | Snapshot times per condition (RMIC 15.0 / 19.5 s, SIC 20 / 50 / 81.5 s) in `ProcessingOptions`; radial profiles averaged over the revolution ending at each snapshot in the band; rebuild the bands (uncapped Lacey, snapshot rows) | Done (same commit); bands rebuilt (`docs/data_provenance.md`, K13) | Before any prediction |
 | C18-3 | Criteria evaluator: widened-band comparisons per metric, the pass rules of E4, a verdict per case, every value reported | none | Phase 7 |
 | C18-4 | Predictions with SR seeds 0-4, verdict on seed 0 | one seed (`stochastic_seed`) | Phase 7 |
 | C18-5 | Prediction-side velocity and granular temperature from frames one RNNSR step apart, at the snapshot frames (the metrics stage now uses the last two consecutive frames) | `run_metrics.py` | Phase 7 |

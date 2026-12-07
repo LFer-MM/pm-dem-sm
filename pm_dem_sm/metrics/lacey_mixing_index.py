@@ -68,14 +68,20 @@ def mill_cell_origin(radius_m, center_x=0.0, center_y=0.0):
     return np.array([center_x - radius_m, center_y - radius_m, 0.0])
 
 
-def lacey_index_for_frame(df, cell_size, tracer_radius, min_particles_per_cell=5, origin=None):
+def lacey_index_for_frame(
+    df, cell_size, tracer_radius, min_particles_per_cell=5, origin=None, clip=True
+):
     """Compute Lacey M on a 3D cell grid for one frame.
 
     Particles are binned into cubic cells of edge ``cell_size`` starting at
     ``origin`` (pass :func:`mill_cell_origin` so every frame shares one
     grid; ``None`` falls back to the frame's own minimum corner). Cells with
-    fewer than ``min_particles_per_cell`` are ignored. ``M`` is clipped to
-    ``[0, 1]`` (0 = segregated, 1 = randomly mixed).
+    fewer than ``min_particles_per_cell`` are ignored. With ``clip`` (the
+    plotting convention) ``M`` is clipped to ``[0, 1]`` (0 = segregated,
+    1 = randomly mixed). Lacey's formula itself has no upper bound: a dense
+    well-mixed packing is slightly more even than random sampling and gives
+    ``M`` a little above 1; the reference bands and the acceptance criteria
+    use ``clip=False`` (C18-1, docs/scientific_rationale/18_acceptance_criteria.md).
 
     Args:
         df: Frame table with columns ``x``, ``y``, ``z``, ``r``.
@@ -83,6 +89,7 @@ def lacey_index_for_frame(df, cell_size, tracer_radius, min_particles_per_cell=5
         tracer_radius: Radius identifying the tracer (large) species.
         min_particles_per_cell: Minimum count for a cell to contribute to ``M``.
         origin: Grid origin ``(3,)``; ``None`` uses the frame's minimum corner.
+        clip: Clip ``M`` to ``[0, 1]``.
 
     Returns:
         tuple: ``(M, n_cells_used, p_global, mean_particles_per_cell)`` where
@@ -112,5 +119,7 @@ def lacey_index_for_frame(df, cell_size, tracer_radius, min_particles_per_cell=5
     S0_2 = float(p * (1.0 - p))
     Sr2 = float(np.mean(p * (1.0 - p) / n_i))
 
-    M = float(np.clip((S0_2 - S2) / (S0_2 - Sr2), 0.0, 1.0))
+    M = float((S0_2 - S2) / (S0_2 - Sr2))
+    if clip:
+        M = float(np.clip(M, 0.0, 1.0))
     return M, len(n_list), p, float(n_i.mean())

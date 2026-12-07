@@ -403,9 +403,11 @@ class ProcessingOptions:
             one-second kinetic-energy mean from the following level (D9).
         sic_reference_span_s: Length of the span after the window that sets
             that level (s).
-        snapshot_times_s: Times (s) of the speed / granular-temperature
-            snapshots of the bands; fixed by the acceptance-criteria topic
-            (empty until then: no snapshot band is written).
+        rmic_snapshot_times_s: RMIC snapshot times (s) for speed, granular
+            temperature and the radial profile (pooled over the revolution
+            ending at each): 15.0 and 19.5 s
+            (docs/scientific_rationale/18_acceptance_criteria.md, E5).
+        sic_snapshot_times_s: SIC snapshot times (s): 20, 50 and 81.5 s.
         rmic_replacement: Run directory to train on instead of the refused
             top-ranked RMIC replicate (named after the stage reported it).
         sic_replacement: The same for SIC.
@@ -429,7 +431,8 @@ class ProcessingOptions:
     split_seed: int = 0
     sic_ke_tolerance: float = 0.10
     sic_reference_span_s: float = 5.0
-    snapshot_times_s: list[float] = field(default_factory=list)
+    rmic_snapshot_times_s: list[float] = field(default_factory=lambda: [15.0, 19.5])
+    sic_snapshot_times_s: list[float] = field(default_factory=lambda: [20.0, 50.0, 81.5])
     rmic_replacement: str | None = None
     sic_replacement: str | None = None
     overwrite: bool = False
