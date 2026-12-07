@@ -231,6 +231,23 @@ unmixing without SR) but mixing with SR is worse: capacity is not the
 limit -- the small network already learns about what this data allows.
 Next: more training data (the five replicates pooled).
 
+**Pilot 5 (experiment, option A): the five RMIC replicates pooled** for
+training (`processing.pool_replicates`, `sag_a_train_rmic_pooled`, 466,000
+training samples; Table 1 network, early stopping; code `9c24fee`): 34
+epochs (best 14, 247 s), best validation loss 2.54e-4. Verdict **fail**,
+radial passes. With SR: Lacey 1.003 -> 0.922 (4.5 % error), ball speed
+4.24 m/s, toe / shoulder **241.3 / 39.5 deg** (DEM 241.0 / 35.7), liner
+corrections **81,012** (pilot 3: 294,777), granular temperature 0.271
+(3.4 x the DEM's); without SR: Lacey 0.775, ball speed 3.92 m/s.
+
+Across pilots 3-5 the one-step validation loss stays at ~2.5e-4 with 8 x
+the parameters or 5 x the data: the remainder is the random,
+collision-driven part of the motion, which a deterministic network cannot
+predict and the SR term is meant to supply. Pooling makes the rollout
+markedly more physical (charge shape, liner hits, speed); what fails is
+the random part (granular temperature 3.4 x, mixing): the SR noise size,
+the next point.
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
