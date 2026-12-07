@@ -134,10 +134,106 @@ def process_datasets(config: ExperimentConfig) -> dict:
         seconds = period_seconds + time.perf_counter() - t0
         summary[condition]["processing_seconds"] = seconds
         _record_seconds(summary[condition], seconds)
+        if opts.pool_replicates:
+            summary[condition]["pooled_dir"] = str(write_pooled_training(condition, config))
     return summary
 
 
+def write_pooled_training(condition: str, config: ExperimentConfig) -> Path:
+    """Write a training dataset pooling the window of every accepted replicate (experiment).
+
+    Uses the frame plan, time step and scaling of the condition's single-run
+    training dataset and the accepted runs of its band (both written by
+    :func:`process_datasets`), so it needs no new gate or ranking. Each
+    replicate contributes its own training window (same frame numbers),
+    converted (Eq. 1 in x, y), scaled and split by particle exactly as the
+    single-run dataset; ``window.npz`` stacks the replicates' windows (for
+    the SR fit). The prediction targets are unchanged.
+
+    Args:
+        condition: ``"rmic"`` or ``"sic"``.
+        config: Uses ``processing`` (folders, prefix, split) and ``frames_in``.
+
+    Returns:
+        pathlib.Path: ``<processed>/<prefix>_train_<condition>_pooled``.
+    """
+    opts = config.processing
+    t0 = time.perf_counter()
+    found = sorted(opts.processed_dir.glob(f"{opts.name_prefix}_train_{condition}_s*"))
+    if len(found) != 1:
+        raise FileNotFoundError(f"expected one single-run {condition} dataset, found {found}")
+    single = json.loads((found[0] / "manifest.json").read_text(encoding="utf-8"))
+    band_dir = opts.processed_dir / f"{opts.name_prefix}_band_{condition}"
+    runs = json.loads((band_dir / "manifest.json").read_text(encoding="utf-8"))["runs"]
+    scale = MillScale.from_dict(single["mill_scale"])
+    frames = single["frames"]["window"]
+    out = _prepare(
+        opts.processed_dir / f"{opts.name_prefix}_train_{condition}_pooled", opts.overwrite
+    )
+
+    pos_all, vel_all, Xs, ys, vals, parts = [], [], [], [], [], []
+    seeds = []
+    for i, run in enumerate(runs):
+        run = Path(run)
+        seeds.append(integrity.load_scenario(run).seed)
+        times = integrity.frame_times(run)
+        pos, vel, ids, r = _window_frames(run, frames)
+        dt_rnn = float(np.mean(np.diff(times[frames])))
+        scaled = scale.positions(local_mean_positions(pos, vel, dt_rnn)).astype(np.float32)
+        rad = np.broadcast_to(scale.radii(r)[None, :, None], (len(frames), len(r), 1))
+        X, y = build_supervised_dataset(scaled, rad.astype(np.float32), config.frames_in)
+        val_mask = particle_split(r, opts.validation_fraction, opts.split_seed)
+        particle = np.tile(np.arange(len(r), dtype=np.int32), len(X) // len(r))
+        Xs.append(X)
+        ys.append(y)
+        vals.append(val_mask[particle])
+        parts.append(particle + i * len(r))
+        pos_all.append(pos)
+        vel_all.append(vel)
+    X, y = np.concatenate(Xs), np.concatenate(ys)
+    sample_val, sample_particle = np.concatenate(vals), np.concatenate(parts)
+    np.savez_compressed(
+        out / "window.npz",
+        frames=np.asarray(frames),
+        pos=np.concatenate(pos_all).astype(np.float32),
+        vel=np.concatenate(vel_all).astype(np.float32),
+    )
+    np.savez_compressed(
+        out / "samples.npz", X=X, y=y, sample_particle=sample_particle, sample_val=sample_val
+    )
+    manifest = {
+        **single,
+        "kind": "training_pooled",
+        **provenance(),
+        "pooled_runs": [str(r) for r in runs],
+        "source_seed": seeds,
+        "samples": {
+            "X_shape": list(X.shape),
+            "y_shape": list(y.shape),
+            "layout": "replicate by replicate, then window by window; particle index run * N + id",
+            "local_mean_axes": list(LOCAL_MEAN_AXES),
+            "n_train": int((~sample_val).sum()),
+            "n_val": int(sample_val.sum()),
+        },
+        "processing_seconds": time.perf_counter() - t0,
+    }
+    write_json(out / "manifest.json", manifest)
+    print(f"[{condition}] pooled training dataset: {out} ({len(X)} samples, {len(runs)} runs)")
+    return out
+
+
 # --- Private helper functions ------------------------------------------------
+
+
+def _window_frames(run_dir: Path, frames):
+    """Positions, velocities (frames, N, 3), ids and radii of a run's window, sorted by id."""
+    pos, vel, ids, r = [], [], None, None
+    for k in frames:
+        df = pd.read_parquet(run_dir / "frames" / f"frame_{k:05d}.parquet").sort_values("id")
+        pos.append(df[["x", "y", "z"]].to_numpy(np.float64))
+        vel.append(df[["vx", "vy", "vz"]].to_numpy(np.float64))
+        ids, r = df["id"].to_numpy(np.int64), df["r"].to_numpy(np.float64)
+    return np.stack(pos), np.stack(vel), ids, r
 
 
 def _process_condition(condition, run_dirs, config, step, interval, dem_dt, summary) -> dict:

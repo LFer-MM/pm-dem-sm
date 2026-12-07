@@ -157,3 +157,24 @@ def test_runs_of_different_materials_are_refused(tmp_path):
     path.write_text(json.dumps(manifest))
     with pytest.raises(stage.ProcessingStopped, match="material set"):
         stage.process_datasets(_config(tmp_path, runs))
+
+
+def test_pooled_dataset_is_an_extra_folder(tmp_path):
+    runs = _runs(tmp_path)
+    summary = stage.process_datasets(_config(tmp_path, runs, pool_replicates=True))
+    for condition in ("rmic", "sic"):
+        pooled = Path(summary[condition]["pooled_dir"])
+        assert pooled.name == f"t_{'train'}_{condition}_pooled"
+        single = np.load(Path(summary[condition]["train_dir"]) / "samples.npz")
+        both = np.load(pooled / "samples.npz")
+        assert both["X"].shape[0] == 2 * single["X"].shape[0]  # two replicates
+        assert both["sample_val"].sum() == 2 * single["sample_val"].sum()
+        assert both["sample_particle"].max() == 2 * 500 - 1
+        manifest = json.loads((pooled / "manifest.json").read_text())
+        assert manifest["kind"] == "training_pooled" and len(manifest["pooled_runs"]) == 2
+        assert (
+            manifest["frames"]
+            == json.loads((Path(summary[condition]["train_dir"]) / "manifest.json").read_text())[
+                "frames"
+            ]
+        )

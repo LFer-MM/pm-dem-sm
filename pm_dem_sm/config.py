@@ -415,6 +415,10 @@ class ProcessingOptions:
         rmic_replacement: Run directory to train on instead of the refused
             top-ranked RMIC replicate (named after the stage reported it).
         sic_replacement: The same for SIC.
+        pool_replicates: Also write a training dataset pooling the training
+            window of every accepted replicate of a condition
+            (``<prefix>_train_<condition>_pooled``; experiment, off by
+            default; the single-run datasets are written as before).
         overwrite: Replace existing processed folders.
     """
 
@@ -439,6 +443,7 @@ class ProcessingOptions:
     sic_snapshot_times_s: list[float] = field(default_factory=lambda: [20.0, 50.0, 81.5])
     rmic_replacement: str | None = None
     sic_replacement: str | None = None
+    pool_replicates: bool = False
     overwrite: bool = False
 
 
