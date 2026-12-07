@@ -12,7 +12,7 @@ stochastic (SR) term, the random seeds and the software.
 
 | # | Item | Value |
 |---|---|---|
-| M1 | Network and training | **Kishida's Table 1 as the defaults, untuned**: GRU 20 -> Dense 15 (tanh) -> Dense 3 (linear), He initialisation, Adam (learning rate 0.01), MSE, 20 epochs, batch 500 (1,560 / 315 / 48 parameters). Training and 10 % particle-validation loss recorded every epoch and reported (as Kishida's Fig. S2); overfitting would be reported, not fixed by changing settings. The values stay configurable |
+| M1 | Network and training | **Kishida's Table 1 as the defaults, untuned**: GRU 20 -> Dense 15 (tanh) -> Dense 3 (linear), He initialisation, Adam (learning rate 0.01), MSE, batch 500 (1,560 / 315 / 48 parameters). **Training length amended 2026-12-07 (option A):** not Table 1's 20 epochs (~540,000 updates on Kishida's ~15 million samples, ~3,700 on ours) but **until the 10 % particle-validation loss stops improving** (patience 20 epochs, best-validation weights kept), capped at ~540,000 updates (2,887 epochs here); the epoch count is a reported result. Training and 10 % particle-validation loss recorded every epoch and reported (as Kishida's Fig. S2); overfitting would be reported, not fixed by changing settings. The values stay configurable |
 | M2 | Prediction loop | **Autoregressive with SR on, as the global defaults** (`prediction.autoregressive`, `stochastic.enabled`); the four case configurations also write both (and the seeds) so each file is a complete record. The 15 seed frames are **converted to local-mean positions with the DEM velocities (Eq. 1)** before the first step, as Kishida's Eq. 13, in x and y only (amended 2026-12-07, [17](17_data_processing.md), D7). Teacher-forced prediction stays available as a diagnostic |
 | M3 | Boundaries | After the GRU and the SR term, at every step, particles outside the mill are moved to the nearest position inside (Kishida): against the **rotating liner** (plates and lifters, `mill_geometry.liner_profile`) at that step's mill angle, radially inward to the liner minus the particle radius, and back inside the **end walls** (r <= z <= depth - r). The mill angle theta(t) = theta0 + s omega t (9.5 rpm = 57 deg/s from the run's scenario; theta0 and the direction s fixed against the run's `mill_liner.stl`), **checked against the run's recorded angles** (`preview_index.csv`) before predicting. **Correction counts per step reported** |
 | M4 | SR cells | **0.559 m (4 x ball diameter, Kishida) in x and y; one cell through the full 0.6 m depth in z**; grid **anchored to the mill** (from x = -R, y = -R, z = 0), Kishida's "fixed cubic cells"; sigma_v per velocity component from the DEM velocities of the training window, rocks and balls pooled, cells with < 15 observations get none |
@@ -193,7 +193,11 @@ motion). Fed back, it accumulates: without SR, Lacey falls from 1.005 to
 falling ~15 % over the last 5 of the 20 epochs (both pilots). Table 1's
 20 epochs were set on ~15 million samples per epoch (3 million particles x 5
 windows: ~27,000 updates per epoch, ~540,000 in all); here 93,000 samples
-give 187 updates per epoch, ~3,700 in all, about 145 times fewer.
+give 187 updates per epoch, ~3,700 in all, about 145 times fewer. **Decision (option A):** train until the validation
+loss stops improving (patience 20, best weights kept), capped at
+Kishida's ~540,000 updates; options not taken: a fixed ~2,900 epochs
+(could pass the best point without the validation check), keep 20 epochs
+(under-trained). Uses the validation loss only, as topic 18 allows.
 
 ## Open items / validation
 

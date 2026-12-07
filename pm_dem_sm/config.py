@@ -175,7 +175,13 @@ class TrainingOptions:
     """GRU training (docs/scientific_rationale/19_surrogate_model.md, M1, M5).
 
     Defaults are Kishida et al. (2025), Table 1, untuned: GRU 20 -> Dense 15
-    (tanh) -> Dense 3, Adam (0.01), MSE, 20 epochs, batch 500. Training reads
+    (tanh) -> Dense 3, Adam (0.01), MSE, batch 500. The training length is
+    not Table 1's 20 epochs, which on Kishida's ~15 million samples per epoch
+    are ~540,000 updates and here (~93,000 samples) only ~3,700: training
+    runs **until the validation loss stops improving** (``patience`` epochs
+    without a new best; the best-validation weights are kept), capped at
+    ``max_updates`` (Kishida's ~540,000), decided 2026-12-07 after the pilot
+    (docs/scientific_rationale/19_surrogate_model.md, M1). Training reads
     a processed dataset of the data-processing stage (``samples.npz``: local
     mean positions in mill radii, split by particle; ``window.npz`` for the
     SR fit), so the split, scaling and Eq. 1 are fixed there.
@@ -183,7 +189,12 @@ class TrainingOptions:
     Attributes:
         dataset_dir: Processed training dataset folder
             (``data/processed/<prefix>_train_<condition>_s<seed>``).
-        epochs: Number of training epochs.
+        epochs: Epochs when ``early_stopping`` is off (Table 1: 20).
+        early_stopping: Train until the validation loss stops improving.
+        patience: Epochs without a new best validation loss before stopping.
+        max_updates: Cap on gradient updates with early stopping (Kishida's
+            20 epochs x ~27,000 updates: 13.5 million samples, assuming a
+            10 % validation share as ours, / batch 500).
         batch_size: Samples per gradient step.
         learning_rate: Adam learning rate.
         gru_units: Hidden size of the GRU layer.
@@ -194,6 +205,9 @@ class TrainingOptions:
 
     dataset_dir: Path | None = None
     epochs: int = 20
+    early_stopping: bool = True
+    patience: int = 20
+    max_updates: int = 540_000
     batch_size: int = 500
     learning_rate: float = 0.01
     gru_units: int = 20
@@ -538,8 +552,7 @@ class ExperimentConfig:
                 expected = group_types[key]
                 if not isinstance(value, expected):
                     raise TypeError(
-                        f"{key} override must be {expected.__name__}, "
-                        f"got {type(value).__name__}"
+                        f"{key} override must be {expected.__name__}, got {type(value).__name__}"
                     )
                 top[key] = value
             elif key in top_names:
@@ -655,9 +668,7 @@ def _from_plain_dict(cls: type, data: dict[str, Any]) -> Any:
         hint = hints[key]
         if isinstance(hint, type) and is_dataclass(hint):
             if not isinstance(value, dict):
-                raise TypeError(
-                    f"{key} must be an object, got {type(value).__name__}"
-                )
+                raise TypeError(f"{key} must be an object, got {type(value).__name__}")
             coerced[key] = _from_plain_dict(hint, value)
         elif _is_path(hint) and value is not None:
             coerced[key] = Path(value)
@@ -693,4 +704,3 @@ def _coerce_bool(value: Any, key: str) -> bool:
 def _is_path(hint) -> bool:
     """True for ``Path`` and ``Path | None`` field annotations."""
     return hint is Path or (Path in get_args(hint) and type(None) in get_args(hint))
-

@@ -100,6 +100,9 @@ def case_configs(
             training=TrainingOptions(
                 dataset_dir=ds["dir"],
                 epochs=20,
+                early_stopping=True,
+                patience=20,
+                max_updates=540_000,
                 batch_size=500,
                 learning_rate=0.01,
                 gru_units=20,
