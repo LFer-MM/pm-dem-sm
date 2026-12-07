@@ -61,9 +61,8 @@ def train_and_save_rnn(samples, config: ExperimentConfig):
     )
     model.network.summary()
 
-    print(
-        f"Fitting GRU surrogate ({int((~val).sum())} training / {int(val.sum())} validation samples)..."
-    )
+    n_train, n_val = int((~val).sum()), int(val.sum())
+    print(f"Fitting GRU surrogate ({n_train} training / {n_val} validation samples)...")
     history = model.network.fit(
         X[~val],
         y[~val],
