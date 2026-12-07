@@ -94,11 +94,12 @@ def test_default_fields_for_simulate_and_process_stages():
 def test_processing_options_from_json_and_flags(tmp_path: Path):
     path = tmp_path / "cfg.json"
     path.write_text(
-        json.dumps({"processing": {"rmic_runs": ["a", "b"], "snapshot_times_s": [20.0]}})
+        json.dumps({"processing": {"rmic_runs": ["a", "b"], "sic_snapshot_times_s": [20.0]}})
     )
     cfg = ExperimentConfig.from_json(path)
     assert cfg.processing.rmic_runs == ["a", "b"]
-    assert cfg.processing.snapshot_times_s == [20.0]
+    assert cfg.processing.sic_snapshot_times_s == [20.0]
+    assert cfg.processing.rmic_snapshot_times_s == [15.0, 19.5]
     flags = config_from_args(
         build_parser().parse_args(["ml-pipeline", "--split-seed", "3", "--overwrite"])
     )

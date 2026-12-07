@@ -72,7 +72,7 @@ def test_replicate_curves_and_snapshots_on_a_synthetic_run(tmp_path):
     curves = bands.replicate_curves(run, [0, 3, 6], scale.radius_m, scale.r_large_m)
     assert list(curves["frame"]) == [0, 3, 6]
     assert curves.filter(like="radial_").shape[1] == 12
-    assert curves["lacey"].between(0, 1).all()
+    assert curves["lacey"].between(0, 1.1).all()  # uncapped (C18-1)
 
     snap = bands.snapshot_metrics(run, 3, 6, scale.radius_m, scale.r_large_m)
     assert snap["dt_s"] == pytest.approx(0.15)
@@ -96,6 +96,25 @@ def test_snapshot_band_and_pairs(tmp_path):
     assert (out["min"] <= out["mean"] + 1e-12).all() and (out["mean"] <= out["max"] + 1e-12).all()
     assert bands.snapshot_band(runs, [], scale.radius_m, scale.r_large_m).empty
 
+    radial_frames = [
+        bands.revolution_frames(times[k1], times, range(30, 80, 3), 1.0) for _, k1 in pairs
+    ]
+    assert radial_frames[0] == [30, 33, 36, 39]  # (0.95, 1.95] s, predicted frames only
+    out = bands.snapshot_band(runs, pairs, scale.radius_m, scale.r_large_m, radial_frames)
+    radial = out[out["metric"] == "radial"]
+    assert len(radial) == 2 * 12
+    assert radial.groupby("frame")["share"].sum().round(9).eq(1.0).all()
+    assert radial["quantile"].isna().all() and (radial["bin"] >= 0).all()
+
+
+def test_revolution_frames_end_at_the_snapshot():
+    times = np.arange(100) * 0.05
+    predicted = list(range(30, 100, 3))
+    frames = bands.revolution_frames(times[60], times, predicted, 1.0)
+    assert frames == [42, 45, 48, 51, 54, 57, 60]  # (2.0, 3.0] s
+    early = bands.revolution_frames(times[33], times, predicted, 1.0)
+    assert early == [30, 33]  # truncated at the first predicted frame
+
 
 def test_float32_radii_are_matched_as_in_the_dem_frames():
     rng = np.random.default_rng(0)
@@ -109,7 +128,7 @@ def test_float32_radii_are_matched_as_in_the_dem_frames():
         }
     )
     lacey, radial = bands.frame_metrics(df, 5.3564, 0.06985)
-    assert 0.0 < lacey <= 1.0
+    assert 0.95 < lacey < 1.05  # well mixed; uncapped (C18-1) may exceed 1
     assert np.nanmax(radial) > 0.0
     with pytest.raises(ValueError, match="scenario"):
         bands.frame_metrics(df, 5.3564, 0.05)

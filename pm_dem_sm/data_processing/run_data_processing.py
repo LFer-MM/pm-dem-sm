@@ -321,10 +321,23 @@ def _write_band(condition, accepted, refused, plan, scale, config, step, reports
     }
     bands.band(curves).to_parquet(out / "band.parquet", index=False)
     times = integrity.frame_times(accepted[0])
-    pairs = bands.snapshot_pairs(opts.snapshot_times_s, times, plan["predicted"], step["stride"])
+    snapshot_times = (
+        opts.rmic_snapshot_times_s if condition == "rmic" else opts.sic_snapshot_times_s
+    )
+    revolution_s = integrity.load_scenario(accepted[0]).revolution_s()
+    pairs = bands.snapshot_pairs(snapshot_times, times, plan["predicted"], step["stride"])
+    radial_frames = [
+        bands.revolution_frames(float(times[k1]), times, plan["predicted"], revolution_s)
+        for _, k1 in pairs
+    ]
     if pairs:
+        print(f"[{condition}] snapshots at {snapshot_times} s...")
         snap = bands.snapshot_band(
-            {str(d): d for d in accepted}, pairs, scale.radius_m, scale.r_large_m
+            {str(d): d for d in accepted},
+            pairs,
+            scale.radius_m,
+            scale.r_large_m,
+            radial_frames,
         )
         snap.to_parquet(out / "snapshots.parquet", index=False)
     manifest = {
@@ -336,7 +349,13 @@ def _write_band(condition, accepted, refused, plan, scale, config, step, reports
         "mill_scale": scale.to_dict(),
         "time_step": step,
         "predicted_frames": plan["predicted"],
-        "snapshots": {"times_s": list(opts.snapshot_times_s), "pairs": pairs},
+        "snapshots": {
+            "times_s": list(snapshot_times),
+            "pairs": pairs,
+            "radial_window_frames": [[f[0], f[-1], len(f)] if f else [] for f in radial_frames],
+            "revolution_s": revolution_s,
+        },
+        "lacey": "uncapped (C18-1)",
         "envelope": "mean and min-max of the accepted replicates (D10)",
         "integrity": {
             k: {"passed": v["passed"], "window_signals": v["window_signals"]}

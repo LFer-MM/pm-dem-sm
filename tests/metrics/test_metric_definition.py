@@ -47,6 +47,16 @@ def test_fixed_origin_does_not_follow_the_frame():
     assert cells_own == 2
 
 
+def test_uncapped_lacey_keeps_values_above_one():
+    # Every cell holds exactly one large in four: more even than random sampling.
+    xs = np.repeat(np.arange(4) * 0.5 + 0.25, 4)
+    df = pd.DataFrame({"x": xs, "y": [0.1] * 16, "z": [0.1] * 16, "r": [0.1, 0.1, 0.1, 0.2] * 4})
+    capped, _, _, _ = lacey.lacey_index_for_frame(df, 0.5, 0.2, 4, origin=(0.0, 0.0, 0.0))
+    raw, _, _, _ = lacey.lacey_index_for_frame(df, 0.5, 0.2, 4, origin=(0.0, 0.0, 0.0), clip=False)
+    assert capped == 1.0
+    assert raw > 1.0
+
+
 def test_defaults_come_from_the_shared_constants():
     m = MetricsOptions()
     assert m.cell_size == METRIC_CELL_SIZE_M == 0.3

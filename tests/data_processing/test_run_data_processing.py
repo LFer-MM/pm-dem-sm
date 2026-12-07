@@ -37,7 +37,8 @@ def _runs(tmp_path, n=2):
 
 
 def _config(tmp_path, runs, **kw):
-    """Stage settings scaled to the synthetic runs (window 1-4 s)."""
+    """Stage settings scaled to the synthetic runs (window 1-4 s; no snapshots unless given)."""
+    kw = {"rmic_snapshot_times_s": [], "sic_snapshot_times_s": []} | kw
     opts = ProcessingOptions(
         rmic_runs=runs["rmic"],
         sic_runs=runs["sic"],
@@ -104,9 +105,21 @@ def test_stage_writes_training_datasets_and_bands(tmp_path):
 
 def test_snapshot_band_is_written_when_times_are_set(tmp_path):
     runs = _runs(tmp_path)
-    stage.process_datasets(_config(tmp_path, runs, snapshot_times_s=[8.0]))
+    stage.process_datasets(_config(tmp_path, runs, sic_snapshot_times_s=[5.0, 8.0]))
     snap = pd.read_parquet(tmp_path / "processed" / "t_band_sic" / "snapshots.parquet")
-    assert set(snap["metric"]) == {"speed_large", "speed_small", "granular_temperature"}
+    assert set(snap["metric"]) == {"speed_large", "speed_small", "granular_temperature", "radial"}
+    radial = snap[snap["metric"] == "radial"]
+    assert (
+        len(radial) == 2 * 12
+        and radial["share"].groupby(radial["frame"]).sum().round(6).eq(1).all()
+    )
+    assert not (tmp_path / "processed" / "t_band_rmic" / "snapshots.parquet").exists()
+    manifest = json.loads((tmp_path / "processed" / "t_band_sic" / "manifest.json").read_text())
+    assert manifest["snapshots"]["times_s"] == [5.0, 8.0] and manifest["lacey"].startswith(
+        "uncapped"
+    )
+    # smoke mill at its speed: one revolution of predicted frames ending at the snapshot
+    assert all(w[2] > 1 for w in manifest["snapshots"]["radial_window_frames"])
 
 
 def test_refused_chosen_run_stops_and_names_the_next(tmp_path):

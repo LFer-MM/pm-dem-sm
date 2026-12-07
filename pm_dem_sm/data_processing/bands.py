@@ -17,7 +17,12 @@ For one initial condition and its five DEM replicates
 - :func:`snapshot_band` gives speed distributions (balls / rocks) and
   granular temperature at chosen times, from positions one RNNSR step apart
   (velocity = position change over Delta t_RNN, using the two frames' actual
-  times), as quantiles per replicate and their envelope.
+  times), as quantiles per replicate and their envelope, and the radial
+  profile pooled over the revolution ending at each snapshot (C18-2,
+  docs/scientific_rationale/18_acceptance_criteria.md, E3, E5).
+
+Lacey is uncapped here (C18-1): the bands and the acceptance criteria keep
+values above 1.
 """
 
 from __future__ import annotations
@@ -91,8 +96,9 @@ def frame_metrics(df: pd.DataFrame, radius_m: float, r_large_m: float) -> tuple[
             checks it.
 
     Returns:
-        tuple: ``(lacey, fractions)`` with one fraction per radial bin (NaN
-        for an empty bin).
+        tuple: ``(lacey, fractions)``: Lacey **uncapped** (C18-1; slightly
+        above 1 for a dense well-mixed charge) and one fraction per radial
+        bin (NaN for an empty bin).
     """
     tracer = _tracer(df, r_large_m)
     lacey, _, _, _ = lacey_index_for_frame(
@@ -101,6 +107,7 @@ def frame_metrics(df: pd.DataFrame, radius_m: float, r_large_m: float) -> tuple[
         tracer,
         METRIC_MIN_PARTICLES_PER_CELL,
         mill_cell_origin(radius_m),
+        clip=False,
     )
     edges = mill_radial_bin_edges(radius_m, METRIC_RADIAL_BINS)
     profile = radial_fraction_profile(df, tracer, edges)
@@ -254,46 +261,121 @@ def snapshot_metrics(
     }
 
 
+def window_radial_profile(run_dir, frames, radius_m: float, r_large_m: float) -> dict:
+    """Radial large-particle fraction pooled over several frames (C18-2).
+
+    Counts are summed over the frames before dividing, so bins with few
+    balls in a single frame do not dominate.
+
+    Args:
+        run_dir: DEM run directory.
+        frames: Frame numbers (the revolution ending at a snapshot).
+        radius_m: Mill radius inside liners (m).
+        r_large_m: Large-particle radius (m).
+
+    Returns:
+        dict: ``fraction`` (per bin, NaN if empty) and ``share`` (fraction of
+        all particles in each bin).
+    """
+    run_dir = Path(run_dir)
+    edges = mill_radial_bin_edges(radius_m, METRIC_RADIAL_BINS)
+    n = np.zeros(METRIC_RADIAL_BINS)
+    large = np.zeros(METRIC_RADIAL_BINS)
+    for k in frames:
+        df = pd.read_parquet(run_dir / "frames" / f"frame_{k:05d}.parquet", columns=_COLUMNS)
+        profile = radial_fraction_profile(df, _tracer(df, r_large_m), edges)
+        counts = profile["n_particles"].to_numpy(float)
+        n += counts
+        large += np.nan_to_num(profile["fraction_large"].to_numpy(float)) * counts
+    with np.errstate(invalid="ignore"):
+        fraction = np.where(n > 0, large / n, np.nan)
+    return {"fraction": fraction, "share": n / n.sum()}
+
+
+def revolution_frames(t_snap: float, times, predicted, revolution_s: float) -> list[int]:
+    """Predicted frames in the revolution ending at a snapshot: ``(t - rev, t]``.
+
+    Args:
+        t_snap: Snapshot time (s), the time of the snapshot frame.
+        times: Frame times (s), index = frame number.
+        predicted: Predicted frame numbers.
+        revolution_s: One mill revolution (s).
+
+    Returns:
+        list[int]: Frame numbers (fewer than a revolution's worth if the
+        window starts before the first predicted frame).
+    """
+    t = np.asarray(times, float)[np.asarray(predicted)]
+    keep = (t > t_snap - revolution_s - 1e-9) & (t <= t_snap + 1e-9)
+    return [int(k) for k in np.asarray(predicted)[keep]]
+
+
 def snapshot_band(
-    run_dirs: dict[str, Path], pairs, radius_m: float, r_large_m: float
+    run_dirs: dict[str, Path],
+    pairs,
+    radius_m: float,
+    r_large_m: float,
+    radial_frames=None,
 ) -> pd.DataFrame:
-    """Envelope of the snapshot quantiles over the replicates.
+    """Envelope of the snapshot metrics over the replicates.
 
     Args:
         run_dirs: Run name -> run directory.
         pairs: ``(frame_t, frame_t1)`` per snapshot, one RNNSR step apart.
         radius_m: Mill radius inside liners (m).
         r_large_m: Large-particle radius (m).
+        radial_frames: Optional, per snapshot, the frames of the revolution
+            ending at it (:func:`revolution_frames`) for the pooled radial
+            profile.
 
     Returns:
         pandas.DataFrame: ``metric`` (``speed_large``, ``speed_small``,
-        ``granular_temperature``), ``frame`` (the snapshot frame), ``time``,
-        ``quantile``, ``mean``, ``min``, ``max``, ``n_runs`` (empty if no
-        pairs).
+        ``granular_temperature``, ``radial``), ``frame`` (the snapshot frame),
+        ``time``, ``quantile`` (NaN for radial), ``bin`` (-1 for quantile
+        rows), ``mean``, ``min``, ``max``, ``share`` (radial: mean share of
+        particles in the bin), ``n_runs`` (empty if no pairs).
     """
     rows = []
-    for frame_t, frame_t1 in pairs:
+    for i, (frame_t, frame_t1) in enumerate(pairs):
         per_run = {
             name: snapshot_metrics(d, frame_t, frame_t1, radius_m, r_large_m)
             for name, d in run_dirs.items()
         }
         time = float(np.mean([frame_times(d)[frame_t1] for d in run_dirs.values()]))
+        base = {"frame": int(frame_t1), "time": time, "n_runs": len(per_run)}
         for metric in ("speed_large", "speed_small", "granular_temperature"):
             values = np.stack([r[metric] for r in per_run.values()])
             for j, q in enumerate(SNAPSHOT_QUANTILES):
                 rows.append(
-                    {
-                        "metric": metric,
-                        "frame": int(frame_t1),
-                        "time": time,
-                        "quantile": q,
-                        "mean": float(values[:, j].mean()),
-                        "min": float(values[:, j].min()),
-                        "max": float(values[:, j].max()),
-                        "n_runs": len(per_run),
-                    }
+                    base
+                    | {"metric": metric, "quantile": q, "bin": -1, "share": np.nan}
+                    | _stats(values[:, j])
                 )
-    columns = ["metric", "frame", "time", "quantile", "mean", "min", "max", "n_runs"]
+        if radial_frames is not None:
+            profiles = [
+                window_radial_profile(d, radial_frames[i], radius_m, r_large_m)
+                for d in run_dirs.values()
+            ]
+            fractions = np.stack([p["fraction"] for p in profiles])
+            share = np.mean([p["share"] for p in profiles], axis=0)
+            for b in range(fractions.shape[1]):
+                rows.append(
+                    base
+                    | {"metric": "radial", "quantile": np.nan, "bin": b, "share": share[b]}
+                    | _stats(fractions[:, b])
+                )
+    columns = [
+        "metric",
+        "frame",
+        "time",
+        "quantile",
+        "bin",
+        "mean",
+        "min",
+        "max",
+        "share",
+        "n_runs",
+    ]
     return pd.DataFrame(rows, columns=columns)
 
 
@@ -328,6 +410,18 @@ def _tracer(df: pd.DataFrame, r_large_m: float) -> float:
     if not np.isclose(tracer, r_large_m, rtol=1e-5):
         raise ValueError(f"largest radius in the frame {tracer} is not the scenario's {r_large_m}")
     return tracer
+
+
+def _stats(values: np.ndarray) -> dict:
+    """Mean, min and max over the replicates, ignoring NaN (an empty bin)."""
+    values = np.asarray(values, float)
+    if not np.isfinite(values).any():
+        return {"mean": np.nan, "min": np.nan, "max": np.nan}
+    return {
+        "mean": float(np.nanmean(values)),
+        "min": float(np.nanmin(values)),
+        "max": float(np.nanmax(values)),
+    }
 
 
 def _normalised(values: np.ndarray) -> np.ndarray:
