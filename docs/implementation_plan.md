@@ -167,6 +167,93 @@ radial-fraction and parquet round-trip tests (CI).
   [16](scientific_rationale/16_validation_checks.md).
 - **Datasets**: 5 replicates per IC type.
 
+## Surrogate side: data processing (topic 17)
+
+Planned 2026-12-06, after [17](scientific_rationale/17_data_processing.md)
+was decided (D1-D11). Items C17-1 ... C17-11 are specified in its
+"Pending code changes" table. Phases 1-5 above are all merged.
+
+| Status | Items |
+|---|---|
+| Phase 6 -- processed datasets and reference bands (11; C17-2, C17-3, C17-7 in part) | C17-9, C17-1, C17-6, C17-10, C17-3 (module), C17-4, C17-11, C17-8, C17-5, C17-2 (processing part), C17-7 (processing part) |
+| Phase 7 -- training and prediction read the processed data (with the model topic) | C17-2 (training / prediction part), C17-3 (use in training / prediction), C17-7 (production configs) |
+
+```
+Phase 6 ──> run it on the 10 production datasets ──> topic 18 (acceptance criteria) ──> Phase 7 ──> pilot
+```
+
+**Boundary.** Phase 6 produces files: the two processed training datasets
+and the two reference-band folders of D10. It needs no TensorFlow. Phase 7
+changes `model/training.py` and `model/prediction.py` to read them (frame
+stride 3, seed frames from the target run, scaling and its inverse, the
+mill guard); it is planned with the model topic, because the prediction
+loop also gains the end-wall handling decided there.
+
+## Phase 6 -- processed datasets and reference bands
+
+Needs nothing beyond `main`; no TensorFlow. Every function is pure Python
+on frames read from disk, so every item gets CI tests on small synthetic
+runs (a helper in `tests/helpers.py` writes a fake run folder: a few
+hundred particles on circular paths, `frames/`, `frames_index.csv`,
+`manifest.json`, `validation.json`, `mill_log.csv`, `analysis/`).
+
+Order (each step builds on the previous):
+
+| # | Item | Change | Where |
+|---|---|---|---|
+| 1 | C17-9 | One metric definition for DEM post-processing and the metrics stage: radial bins 0 to R (the mill radius inside liners, from the scenario), Lacey cell size and minimum count from one place. The DEM files already use 0 to R, so they stay valid | `metrics/segregation_profile.py`, `metrics/run_metrics.py`, `simulation/postprocess.py`, `config.py` |
+| 2 | C17-1, C17-6 | Integrity gate (D9) on every frame of a run: validation passed, run type, material set and mill equal across runs, frame count, uniform intervals (-> Delta t of the recording), same id set, counts and two radii, finite values, inside shell and walls; kinetic-energy check of the window (RMIC: V7 <= window start; SIC: each second within 10 % of the following 5 s); power and angle in the window recorded. Returns a report; refusing is the caller's job | `data_processing/integrity.py` (rewritten) |
+| 3 | C17-10 | Trajectory period T: per-particle dominant FFT frequency of x and y over a given span (>= 14 s), mean, T = 1 / mean; Delta t_RNN = largest multiple of the recording interval <= 0.04 T, so the frame stride | `data_processing/period.py` (new) |
+| 4 | C17-3 | Geometric scaling: forward / inverse `(x, y, z - depth/2) / R`, `r / r_large`, constants read from the run's scenario / manifest; a `MillScale` record that is saved with every processed dataset and compared by later phases | `data_processing/scaling.py` (new) |
+| 5 | C17-4 | Split by particle, stratified by species, fixed seed, 10 %; replaces the sample shuffle | `data_processing/dataset.py` |
+| 6 | C17-11 | DEM speed distributions and granular temperature from positions one Delta t_RNN apart, at given snapshot times (the times themselves are fixed by topic 18; until then the code takes them as a parameter) | `metrics/velocity_metrics.py` (reused), `data_processing/bands.py` (new) |
+| 7 | C17-8 | Replicate spread and choice of run (D11): scores of the five replicates on the training window (Lacey + radial, RMS from the five-run mean, normalised), ranking, chosen run; bands = mean and min-max of the five replicates per predicted frame (Lacey, radial per bin) and per snapshot (speed and granular-temperature quantiles) | `data_processing/bands.py` |
+| 8 | C17-5, C17-2, C17-7 | The processing stage: for each initial condition, gate the five runs, measure T, rank and choose, build `window.npz`, `samples.npz` (Eq. 1 local-mean conversion, scaling, 15 -> 1 windows, particle split) and `band.parquet`, each with its `manifest.json` (D10). A refused chosen run stops the stage with a report naming the next-ranked replicate; it is used only when named in the config. Configuration: a `ProcessingOptions` block (run folders per condition, window start 6.0 s, m 20, n 15, validation fraction, split seed, snapshot times, named replacement). `pm-dem-sm ml-pipeline` with `do_process` runs it; the old CSV -> parquet stage is removed (the DEM stage already converts) | `data_processing/run_data_processing.py` (rewritten), `config.py`, `cli.py`, `configs/` |
+
+Tests (CI): metric definitions identical in both drivers on the same
+frame; the gate refuses a fake run with a missing id, a duplicated id, a
+NaN, an escaped particle, a non-uniform interval, a different material
+set, and a SIC window with a kinetic-energy jump; the period recovers a
+known period from synthetic circular motion (and returns the lowest
+frequency, flagged, when the span is shorter than the period); scaling
+round-trips and reads its constants from a scenario; the split is
+disjoint by particle and stratified; finite-difference speeds equal
+`(x1 - x0) / dt`; the ranking picks the replicate closest to the mean of
+five synthetic curves; the stage writes the three files with every
+manifest field, and stops with a report when the chosen run is refused.
+
+Docs in the same PR: each item's "Current code" cell -> `Done
+(<commit>)`, topic 17 "Current state", the README index; a new
+`docs/diagrams/` update if the pipeline diagram shows the processing
+stage (see `AGENTS.md`).
+
+### Running it (after the merge)
+
+On the 10 production datasets (`data/raw/yade_runs/sag_a_dataset_rmic_s1..5`,
+`sag_a_dataset_sic_s0..4`), from `main`:
+
+1. Run the stage. Expected: all 10 runs pass the gate; T ~4.4 s (RMIC);
+   Delta t_RNN 0.150075 s; one chosen RMIC and one chosen SIC run.
+2. Write the results into topic 17 (T per run, chosen runs and scores,
+   band widths) and add the four folders to `docs/data_provenance.md`.
+3. The speed / granular-temperature snapshot rows of the band files are
+   (re)built once topic 18 has fixed the snapshot times, before any
+   prediction.
+
+Cost: reading every frame of the 10 runs once for the gate (~7 GB of
+parquet), the FFT over 14 s for T, and the bands from existing
+`analysis/` files plus the snapshot frames: minutes to tens of minutes,
+single process.
+
+## Phase 7 -- training and prediction on the processed data
+
+Planned with the model topic (end-wall handling in the prediction loop,
+SR cell size, TensorFlow install; CPU only). Outline: training reads
+`samples.npz` and `window.npz` instead of a frames directory; prediction
+reads the target run's seed frames 138-180 with stride 3, scales them,
+predicts from frame 183 and inverts the scaling; the mill guard refuses a
+target from a different mill; production configs for the four cases.
+
 ## Starting a phase
 
 In a new session in the repository:
