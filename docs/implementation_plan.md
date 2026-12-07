@@ -247,12 +247,24 @@ single process.
 
 ## Phase 7 -- training and prediction on the processed data
 
-Planned with the model topic (end-wall handling in the prediction loop,
-SR cell size, TensorFlow install; CPU only). Outline: training reads
-`samples.npz` and `window.npz` instead of a frames directory; prediction
-reads the target run's seed frames 138-180 with stride 3, scales them,
-predicts from frame 183 and inverts the scaling; the mill guard refuses a
-target from a different mill; production configs for the four cases.
+Decisions: [19](scientific_rationale/19_surrogate_model.md) (model) and
+[18](scientific_rationale/18_acceptance_criteria.md) (criteria). Items, in
+order:
+
+| # | Items | Change |
+|---|---|---|
+| 1 | C19-1 | TensorFlow 2.22.0 / Keras 3.16.0 (CPU), `ml` dependency group; Table 1 parameter-count test |
+| 2 | C19-7 (C17-2, C17-3, C17-7) | Training reads `samples.npz` / `window.npz`; the model is saved with its `MillScale`; prediction reads the target run's seed frames with stride 3, scales / unscales, refuses another mill |
+| 3 | C19-3, C19-5 | Eq. 1 on the seed frames; SR grid anchored to the mill, 0.559 m in x, y, one full-depth cell |
+| 4 | C19-4 | Boundary correction against the rotating liner and end walls; mill angle checked against the run's record; correction counts |
+| 5 | C19-2, C19-6 | Defaults autoregressive + SR; `train_seed` (deterministic), `sr_seed` generator; seed names in manifests; docs and tests |
+| 6 | C18-5, C18-7 | Prediction-side metrics at the snapshot frames (velocities one step apart); toe / shoulder report |
+| 7 | C18-3, C18-4, C18-6 | Criteria evaluator and verdicts; SR seeds 0-4; computing speed |
+| 8 | -- | Case configurations (four cases, written out in full) |
+
+Then the **pilot**: case 1 with seed 0, to check the loop end to end,
+the correction counts and the noise size (topic 19, open items), before
+the full set of 4 cases x 5 SR seeds.
 
 ## Starting a phase
 

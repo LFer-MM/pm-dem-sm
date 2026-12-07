@@ -68,6 +68,7 @@ length only there ([15](15_calibration_targets.md)).
 | 16 | [16_validation_checks.md](16_validation_checks.md) | Per-run checks (V1-V8, V12-V14, V16, V18, V19) and one-off studies (V9-V11e, V15, V17), mapped to code items |
 | 17 | [17_data_processing.md](17_data_processing.md) | **Decided 2026-12-04/06 (D1-D11):** Kishida's four cases with 2 models (RMIC- and SIC-trained, Delta t_RNN 0.15 s = 4 % rule of Kishida 2025b on the measured period T = 4.4 s, 20-frame window 6.0-9.0 s of the most representative replicate, chosen from the DEM metrics of the training window only), each predicting both conditions, judged against the five-replicate band; validation split by particle (10 %); positions in mill radii, constants read from the run's mill (decided); integrity gate; manifest per processed dataset |
 | 18 | [18_acceptance_criteria.md](18_acceptance_criteria.md) | **Decided 2026-12-07 (E1-E7):** cases 1-2 judged, 3-4 reported as the test of Kishida's requirement; Lacey (uncapped), radial profile, speed and granular temperature judged against the five-replicate band widened by eps (2 % Lacey, 0.05 radial, 5 % speed, 10 % granular temperature); snapshots RMIC 15 / 19.5 s, SIC 20 / 50 / 81.5 s; verdict on SR seed 0, seeds 1-4 reported; computing speed reported |
+| 19 | [19_surrogate_model.md](19_surrogate_model.md) | **Decided 2026-12-07 (M1-M6):** Kishida's Table 1 as untuned defaults; autoregressive + SR by default, seed frames converted with Eq. 1; predicted particles moved inside the rotating liner (plates and lifters) and end walls, corrections counted; SR cells 4 x ball diameter in x, y and one full-depth cell, anchored to the mill; train seed 0 (deterministic), SR seeds 0-4; TensorFlow 2.22 / Keras 3.16 on CPU |
 
 ## Pending code changes
 
@@ -114,6 +115,7 @@ commit `c765e0f`. All items done.
 | [16](16_validation_checks.md) | C16-1 | **C16-1** | C16-1 |
 | [17](17_data_processing.md) | C17-1 ... C17-11 | -- (surrogate side; all before training) | C17-1, C17-4, C17-6, C17-8 ... C17-11 (phase 6); C17-2, C17-3, C17-5, C17-7 in part (rest in phase 7) |
 | [18](18_acceptance_criteria.md) | C18-1 ... C18-7 | -- (C18-1, C18-2 before any prediction) | -- |
+| [19](19_surrogate_model.md) | C19-1 ... C19-7 | -- (all before the pilot) | -- |
 
 
 
