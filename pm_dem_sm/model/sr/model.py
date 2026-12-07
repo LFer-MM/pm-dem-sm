@@ -16,20 +16,24 @@ import numpy as np
 
 from ...data_processing import binning
 
+# --- Public classes ----------------------------------------------------------
+
 
 @dataclass
 class SRModel:
     """Fitted SR model: sigma_v(x) on a cubic grid, sampled as a Gaussian (Eqs. 2-3).
 
     Attributes:
-        cell_size: Cubic cell edge length (m).
+        cell_size: Cell edge (m): one value for cubic cells, or ``(cx, cy, cz)``
+            (topic 19, M4: 4 x large-particle diameter in x, y, the slice
+            depth in z).
         origin: Grid origin ``(x, y, z)``; cell indices are
-            ``floor((position - origin) / cell_size)``.
+            ``floor((position - origin) / cell_size)`` per axis.
         sigma_by_cell: sigma_v vector ``(sx, sy, sz)`` per populated cell
             index ``(i, j, k)``. Cells not listed have sigma_v = 0.
     """
 
-    cell_size: float
+    cell_size: float | np.ndarray
     origin: np.ndarray
     sigma_by_cell: dict[tuple[int, int, int], np.ndarray]
 
@@ -89,10 +93,20 @@ class SRModel:
         """
         with np.load(path) as data:
             sigma_by_cell = {
-                tuple(int(i) for i in key): sigma for key, sigma in zip(data["keys"], data["sigmas"])
+                tuple(int(i) for i in key): sigma
+                for key, sigma in zip(data["keys"], data["sigmas"])
             }
             return cls(
-                cell_size=float(data["cell_size"]),
+                cell_size=_cell_size(data["cell_size"]),
                 origin=data["origin"],
                 sigma_by_cell=sigma_by_cell,
             )
+
+
+# --- Private helper functions ------------------------------------------------
+
+
+def _cell_size(value):
+    """A saved cell size: a float for cubic cells, else a 3-vector."""
+    value = np.asarray(value, dtype=float)
+    return float(value) if value.ndim == 0 else value

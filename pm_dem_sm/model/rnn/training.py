@@ -1,12 +1,17 @@
 """GRU training: fits the GRU and persists it with its loss history (TensorFlow imported lazily).
 
+Training reads the processed samples of the data-processing stage
+(``samples.npz``: local-mean positions in mill radii, 15 -> 1 windows, the
+validation particles flagged), so Eq. 1, the scaling and the particle split
+are fixed there (docs/scientific_rationale/17_data_processing.md, D6-D8).
+The network and settings are Kishida et al. (2025), Table 1; training is
+deterministic for a given ``train_seed`` (topic 19, M5).
+
 No rendering happens here. ``train_and_save_rnn`` persists ``history.history``
 to a ``<model_path stem>.history.json`` sibling of the saved model, so the
 loss curve survives a ``do_train``-only run;
 :func:`pm_dem_sm.visualization.training_curves.plot_training_history`
-reads that file, gated by ``ExperimentConfig.do_visualization``, same as
-every other plot in this project (see ``project_structure_proposal.md``
-section 6, "Persist everywhere, render only in Visualization").
+reads that file, gated by ``ExperimentConfig.do_visualization``.
 """
 
 from __future__ import annotations
@@ -14,26 +19,28 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
+
 from ...config import ExperimentConfig
-from ...data_processing import dataset as data_ds
 from .model import RNNModel
 
 
-def train_and_save_rnn(pos, rad, vel, config: ExperimentConfig):
-    """Train the GRU on stacked training frames; save it and its loss history.
+def seed_everything(train_seed: int) -> None:
+    """Make TensorFlow training deterministic for ``train_seed`` (weights, batch order)."""
+    import tensorflow as tf
 
-    Converts the training trajectories to their local mean components
-    (Kishida et al. 2025, Eq. 1) when ``training.local_mean_conversion`` is
-    set, builds a supervised sliding-window dataset, fits the model, writes a
-    ``.keras`` artifact to ``config.model_path`` and a sibling
-    ``<name>.history.json`` with the per-epoch ``loss``/``val_loss`` arrays.
+    tf.keras.utils.set_random_seed(int(train_seed))
+    tf.config.experimental.enable_op_determinism()
+
+
+def train_and_save_rnn(samples, config: ExperimentConfig):
+    """Train the GRU on processed samples; save it and its loss history.
 
     Args:
-        pos: Raw position tensor of shape ``(T, N, 3)``.
-        rad: Radius tensor of shape ``(T, N, 1)``.
-        vel: DEM velocity tensor of shape ``(T, N, 3)``, used by the Eq. 1
-            conversion.
-        config: Pipeline settings (model path, epochs, batch size, etc.).
+        samples: Mapping with ``X`` ``(S, frames_in, 4)``, ``y`` ``(S, 3)``
+            and ``sample_val`` ``(S,)`` (validation particles), e.g. the
+            loaded ``samples.npz``.
+        config: Pipeline settings (``training``, ``model_path``).
 
     Returns:
         tuple: ``(model, history)`` -- the trained
@@ -41,13 +48,12 @@ def train_and_save_rnn(pos, rad, vel, config: ExperimentConfig):
         ``History`` object.
     """
     train = config.training
-    if train.local_mean_conversion:
-        pos = data_ds.local_mean_positions(pos, vel, config.prediction.dt_step)
-    X, y = data_ds.build_supervised_dataset(pos, rad, config.frames_in)
-    Xtr, ytr, Xval, yval = data_ds.train_test_split(X, y, train.val_fraction, train.seed)
+    X = np.asarray(samples["X"], dtype=np.float32)
+    y = np.asarray(samples["y"], dtype=np.float32)
+    val = np.asarray(samples["sample_val"], dtype=bool)
 
     model = RNNModel.build(
-        config.frames_in,
+        X.shape[1],
         n_features=X.shape[-1],
         gru_units=train.gru_units,
         dense_units=train.dense_units,
@@ -55,10 +61,12 @@ def train_and_save_rnn(pos, rad, vel, config: ExperimentConfig):
     )
     model.network.summary()
 
-    print("Fitting GRU surrogate...")
+    n_train, n_val = int((~val).sum()), int(val.sum())
+    print(f"Fitting GRU surrogate ({n_train} training / {n_val} validation samples)...")
     history = model.network.fit(
-        Xtr, ytr,
-        validation_data=(Xval, yval),
+        X[~val],
+        y[~val],
+        validation_data=(X[val], y[val]),
         epochs=train.epochs,
         batch_size=train.batch_size,
         verbose=1,

@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 import json
 from pathlib import Path
-from typing import Any, get_type_hints
+from typing import Any, get_args, get_type_hints
 
 # --- Constants: paths and dataset defaults -----------------------------------
 
@@ -43,8 +43,6 @@ FIGURES_DIR = REPORTS_DIR / "figures"
 
 #: Default ground-truth dataset directory name under :data:`PROCESSED_DIR`.
 DEFAULT_DATASET = "sic_dataset_20s_dt0p0001_parquet"
-#: Default short-time training dataset directory name under :data:`PROCESSED_DIR`.
-DEFAULT_TRAIN_DATASET = "sic_training_dataset_3s_4s_parquet"
 #: Default model file stem under :data:`MODELS_DIR`.
 DEFAULT_MODEL_NAME = "rnn_gru_sic_model"
 
@@ -174,75 +172,70 @@ RESTITUTION_COEFFICIENTS = {
 
 @dataclass
 class TrainingOptions:
-    """GRU training hyperparameters.
+    """GRU training (docs/scientific_rationale/19_surrogate_model.md, M1, M5).
+
+    Defaults are Kishida et al. (2025), Table 1, untuned: GRU 20 -> Dense 15
+    (tanh) -> Dense 3, Adam (0.01), MSE, 20 epochs, batch 500. Training reads
+    a processed dataset of the data-processing stage (``samples.npz``: local
+    mean positions in mill radii, split by particle; ``window.npz`` for the
+    SR fit), so the split, scaling and Eq. 1 are fixed there.
 
     Attributes:
+        dataset_dir: Processed training dataset folder
+            (``data/processed/<prefix>_train_<condition>_s<seed>``).
         epochs: Number of training epochs.
         batch_size: Samples per gradient step.
-        learning_rate: Adam optimizer learning rate.
-        val_fraction: Fraction of samples held out for validation.
-        seed: RNG seed for the train/validation shuffle.
+        learning_rate: Adam learning rate.
         gru_units: Hidden size of the GRU layer.
         dense_units: Units in the intermediate Dense layer.
-        local_mean_conversion: If ``True``, train on the local mean component
-            of each trajectory, ``x_i - v_i * Delta t_RNN`` (Kishida et al.
-            2025, Eq. 1, with ``prediction.dt_step`` as Delta t_RNN), rather
-            than on raw positions.
+        train_seed: Seed of the weights and batch order; training is
+            deterministic (Keras global seed + deterministic ops).
     """
 
+    dataset_dir: Path | None = None
     epochs: int = 20
     batch_size: int = 500
     learning_rate: float = 0.01
-    val_fraction: float = 0.1
-    seed: int = 0
     gru_units: int = 20
     dense_units: int = 15
-    local_mean_conversion: bool = True
+    train_seed: int = 0
 
 
 @dataclass
 class PredictionOptions:
-    """Sliding-window prediction settings and output paths.
+    """RNNSR prediction (docs/scientific_rationale/19_surrogate_model.md, M2-M3).
+
+    The trained model's metadata fixes the time step, the frame stride and
+    the seed frames; prediction reads those frames from ``target_run`` (the
+    DEM run predicted), converts them to local mean positions (Eq. 1),
+    predicts every RNNSR step to the end of the run, keeps particles inside
+    the turning liner and end walls, and writes one parquet per predicted
+    frame with the run's frame number.
 
     Attributes:
-        start_frame: Index of the first seed frame in ``data_dir``. The
-            default seeds with frames 126-140 (6.30-7.00 s at 0.05 s, with
-            ``frames_in`` = 15): the end of the 1 s training window 6.0-7.0 s,
-            placed after the pilot run's quasi-steady time (6.0 s for the drive
-            power, 5.0 s charge angle, 4.0 s kinetic energy; RMIC, C14-5,
-            docs/scientific_rationale/14_dataset_runs_and_recording.md).
-        autoregressive: If ``True``, feed each prediction back as the next
-            input; otherwise slide over ground-truth frames.
-        predict_until_end: If ``True``, predict through the last available
-            frame; otherwise stop after ``max_steps``.
-        max_steps: Number of steps to predict when ``predict_until_end`` is
-            ``False``.
-        predict_batch_size: Particles per model forward pass.
-        dt0: Time stamp (s) written for the first predicted frame (7.05 s:
-            the frame after the training window).
-        dt_step: Time (s) between predicted frames; also the SR term's
-            Delta t_RNN.
-        pred_out_dir: Root directory for prediction outputs.
+        target_run: DEM run directory to predict (its seed frames start the
+            prediction; its later frames are the ground truth).
+        autoregressive: Feed each prediction back as the next input (the
+            RNNSR); ``False`` slides over the DEM frames instead
+            (teacher-forced, a one-step diagnostic).
+        predict_until_end: Predict to the last recorded frame of the run;
+            otherwise stop after ``max_steps``.
+        max_steps: Steps when ``predict_until_end`` is ``False``.
+        predict_batch_size: Particles per GRU forward pass.
+        pred_out_dir: Output folder of this prediction.
     """
 
-    start_frame: int = 126
-    autoregressive: bool = False
+    target_run: Path | None = None
+    autoregressive: bool = True
     predict_until_end: bool = True
     max_steps: int = 200
     predict_batch_size: int = 2048
-    dt0: float = 7.05
-    dt_step: float = 0.05
     pred_out_dir: Path = INTERIM_DIR / "rnn_predictions"
 
     @property
     def pred_frames_dir(self) -> Path:
         """Directory holding one parquet per predicted frame (``pred_out_dir / "pred_frames"``)."""
         return Path(self.pred_out_dir) / "pred_frames"
-
-    @property
-    def pred_combined_parquet(self) -> Path:
-        """Combined predictions table (``pred_out_dir / "predictions_all.parquet"``)."""
-        return Path(self.pred_out_dir) / "predictions_all.parquet"
 
 
 @dataclass
@@ -317,36 +310,33 @@ class ComputingSpeedOptions:
 
 @dataclass
 class StochasticOptions:
-    """Stochastic random (SR) velocity perturbation settings.
+    """The SR term (docs/scientific_rationale/19_surrogate_model.md, M4, M5).
 
-    Applied after the GRU's deterministic prediction, per the extended-RNNSR
-    method of Kishida et al. (2025), Powder Technology 455, 120811: the SR
-    model's local (Eulerian) velocity standard deviation sigma_v(x) is
-    fitted on ``train_data_dir`` on a cubic grid during training and saved
-    next to the GRU; at prediction it is sampled per axis and added to each
-    predicted position, scaled by ``prediction.dt_step`` (Delta t_RNN).
-    ``enabled`` only controls prediction; training always fits the model.
-
-    ``velocity_cell_size`` follows the paper's SR-specific formula --
-    ``4 x large-particle diameter`` (Sec 2.2.3, Sec 3) -- which is *not* the
-    same cell as ``MetricsOptions.cell_size`` (Lacey/granular temperature,
-    0.3 m here); the two default to different numbers on
-    purpose (0.5588 m vs. 0.3 m) because they answer different
-    questions over different reference lengths, even though the paper's own
-    reference DEM happens to use a small cell for both.
+    sigma_v(x) is fitted on the training window's DEM velocities on fixed
+    cells anchored to the mill (Kishida's "fixed cubic cells", from
+    x = -R, y = -R, z = 0): ``velocity_cell_size`` (4 x large-particle
+    diameter, Kishida) in x and y, and ``velocity_cell_depth`` in z (``None``:
+    one cell through the whole slice, so no thin cell forms at an end wall).
+    At prediction ``v_tilde ~ N(0, sigma_v^2)`` per axis is added as
+    ``x = x_bar + v_tilde * Delta t_RNN`` (Eq. 4). Training always fits it;
+    ``enabled`` only controls prediction. One random generator per
+    prediction, seeded with ``sr_seed`` (0 gives the verdict, 1-4 the spread;
+    topic 18, E6). Not the Lacey cell (``MetricsOptions.cell_size``).
 
     Attributes:
-        enabled: If ``True``, add the SR displacement to every prediction.
-        velocity_cell_size: Cubic cell edge length (m) for the sigma_v(x) grid.
+        enabled: Add the SR displacement at every step.
+        velocity_cell_size: Cell edge in x and y (m).
+        velocity_cell_depth: Cell edge in z (m); ``None`` for the slice depth.
         velocity_min_particles_per_cell: Minimum pooled observations for a
-            cell to receive a non-zero sigma_v.
-        stochastic_seed: RNG seed for the SR draws.
+            cell to get a non-zero sigma_v.
+        sr_seed: Seed of the SR random generator.
     """
 
-    enabled: bool = False
+    enabled: bool = True
     velocity_cell_size: float = 4 * BALL_DIAM_M  # 0.5588 m
+    velocity_cell_depth: float | None = None
     velocity_min_particles_per_cell: int = 15
-    stochastic_seed: int = 0
+    sr_seed: int = 0
 
 
 @dataclass
@@ -449,9 +439,7 @@ class ExperimentConfig:
     :func:`pm_dem_sm.experiment_pipeline.run_experiment_pipeline`.
 
     Attributes:
-        data_dir: Ground-truth parquet frames (prediction seed and metrics).
-        train_data_dir: Short-time parquet frames used for training and for
-            the SR velocity field.
+        data_dir: Ground-truth parquet frames for the metrics and visualization stages.
         frame_glob: Glob pattern for ground-truth frame files.
         feature_cols: Per-timestep model input columns.
         model_path: Saved model path (``.keras``, ``.h5``, or SavedModel dir).
@@ -482,7 +470,6 @@ class ExperimentConfig:
 
     # Data
     data_dir: Path = PROCESSED_DIR / DEFAULT_DATASET
-    train_data_dir: Path = PROCESSED_DIR / DEFAULT_TRAIN_DATASET
     frame_glob: str = "frame_*.parquet"
     feature_cols: list[str] = field(default_factory=lambda: list(FEATURE_COLS))
 
@@ -648,7 +635,7 @@ def _to_plain_dict(obj: Any) -> dict[str, Any]:
         hint = hints[f.name]
         if isinstance(hint, type) and is_dataclass(hint):
             raw[f.name] = _to_plain_dict(val)
-        elif hint is Path and val is not None:
+        elif _is_path(hint) and val is not None:
             raw[f.name] = str(val)
         else:
             raw[f.name] = val
@@ -672,7 +659,7 @@ def _from_plain_dict(cls: type, data: dict[str, Any]) -> Any:
                     f"{key} must be an object, got {type(value).__name__}"
                 )
             coerced[key] = _from_plain_dict(hint, value)
-        elif hint is Path and value is not None:
+        elif _is_path(hint) and value is not None:
             coerced[key] = Path(value)
         elif hint is bool and not isinstance(value, bool):
             coerced[key] = _coerce_bool(value, key)
@@ -701,3 +688,9 @@ def _coerce_bool(value: Any, key: str) -> bool:
         if lowered in {"0", "false", "no", "off"}:
             return False
     raise TypeError(f"Cannot coerce {key!r}={value!r} to bool")
+
+
+def _is_path(hint) -> bool:
+    """True for ``Path`` and ``Path | None`` field annotations."""
+    return hint is Path or (Path in get_args(hint) and type(None) in get_args(hint))
+

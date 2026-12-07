@@ -65,7 +65,13 @@ def write_dataset_run(
     scen["species"][0]["count"], scen["species"][1]["count"] = n_small, n_large
     (run_dir / "frames").mkdir(parents=True)
     (run_dir / "analysis").mkdir()
-    (run_dir / "manifest.json").write_text(json.dumps({"scenario": scen, "dt_s": 2.5e-5}))
+    manifest = {
+        "scenario": scen | {"record": scen["record"] | {"duration_s": duration_s}},
+        "dt_s": 2.5e-5,
+        "threads": 4,
+        "stages": {"record": {"wall_s": 100.0 * duration_s}},
+    }
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
     if validation is None:
         v7 = {"kinetic_s": v7_kinetic_s, "power_s": 1.0, "angle_s": 1.0}
         validation = {"V2": {"status": "pass"}, "V7": {"status": "pass", "value": v7}}
@@ -89,6 +95,16 @@ def write_dataset_run(
     steps = int(round(interval_s / 2.5e-5))
     index = {"frame": range(n_frames), "time": times, "iter": np.arange(n_frames) * steps}
     pd.DataFrame(index).to_csv(run_dir / "frames_index.csv", index=False)
+    # Recorded mill angle every 0.5 s, turning at the scenario's speed from 0 deg.
+    t_prev = np.arange(0.0, duration_s, 0.5)
+    angle = (6.0 * scen["mill"]["speed_rpm"] * t_prev) % 360.0
+    preview = {
+        "snap": range(len(t_prev)),
+        "time": t_prev,
+        "stage": "record",
+        "mill_angle_deg": angle,
+    }
+    pd.DataFrame(preview).to_csv(run_dir / "preview_index.csv", index=False)
 
     lt = np.arange(0.0, duration_s, 0.05)
     ke = np.full(lt.size, 50.0) if kinetic is None else np.array([kinetic(t) for t in lt])
@@ -185,3 +201,49 @@ def metrics_config(tmp_path, with_pred):
             n_axial_bins=2,
         ),
     )
+
+
+def processed_datasets(tmp_path, snapshot_times_s=()):
+    """Run the data-processing stage on 2 RMIC + 2 SIC synthetic runs (T 4 s, 10 s each).
+
+    Args:
+        tmp_path: Scratch directory (pytest's ``tmp_path``).
+        snapshot_times_s: Snapshot times (s) for both conditions' bands.
+
+    Returns:
+        dict: The stage summary, plus ``runs`` (run directories per condition).
+    """
+    from pm_dem_sm.config import ProcessingOptions
+    from pm_dem_sm.data_processing.run_data_processing import process_datasets
+
+    runs = {
+        condition: [
+            str(
+                write_dataset_run(
+                    tmp_path / f"{condition}_s{i}",
+                    n_small=400,
+                    n_large=100,
+                    duration_s=10.0,
+                    period_s=4.0,
+                    seed=i + (10 if condition == "sic" else 0),
+                )
+            )
+            for i in range(2)
+        ]
+        for condition in ("rmic", "sic")
+    }
+    opts = ProcessingOptions(
+        rmic_runs=runs["rmic"],
+        sic_runs=runs["sic"],
+        processed_dir=tmp_path / "processed",
+        name_prefix="t",
+        window_start_s=1.0,
+        period_start_s=1.0,
+        period_end_s=9.0,
+        sic_reference_span_s=1.0,
+        rmic_snapshot_times_s=list(snapshot_times_s),
+        sic_snapshot_times_s=list(snapshot_times_s),
+    )
+    summary = process_datasets(ExperimentConfig(processing=opts))
+    summary["runs"] = runs
+    return summary

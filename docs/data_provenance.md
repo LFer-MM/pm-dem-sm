@@ -188,6 +188,18 @@ snapshot band added (radial pooled over the revolution ending at each
 snapshot: 40 predicted frames at RMIC 15 s, from 9.15 s; 43 elsewhere).
 Same gate results, T, time step, training runs and samples as K12; the
 K12 folders were replaced (`overwrite`).
+**K14 (12-07):** the four processed folders rebuilt once more (code
+`5435b52`, clean) to record the processing wall time in their manifests
+(RMIC 26.5 s incl. the period measurement); data identical to K13.
+
+## Surrogate (models and predictions)
+
+| Item | Made | Code | Content |
+|---|---|---|---|
+| `models/rnnsr_rmic_s4.{keras,sr.npz,meta.json,history.json}` | 2026-12-07 | `5435b52` | the RMIC model (train seed 0), from `sag_a_train_rmic_s4`; not in git (`.gitignore`), reproducible from `configs/surrogate/train_rmic.json` |
+| `data/interim/predictions/case1_sr0/` | 2026-12-07 | `5435b52` | pilot: case 1, SR seed 0; `evaluation.json` (fail; topic 19, "Pilot") |
+| `data/interim/predictions/diagnostic_case1_no_sr/` | 2026-12-07 | `5435b52` | diagnostic only (SR off), not part of the study |
+| `reports/surrogate/pilot.json` | 2026-12-07 | `5435b52` | pilot summary row |
 
 ## Rules this file keeps
 

@@ -247,6 +247,13 @@ single process.
 
 ## Phase 7 -- training and prediction on the processed data
 
+**Done** (`d9ac112` ... `5435b52`, 2026-12-07); pilot run, results and open
+findings in [19](scientific_rationale/19_surrogate_model.md), "Pilot". Still to
+update: the Sphinx example pages (`stages/model.rst`, `cli.rst`,
+`python_pipeline.rst`, `walkthroughs.rst`) and the architecture diagram
+(`docs/diagrams/model.architecture.json`), which describe the old
+directory-based training and prediction.
+
 Decisions: [19](scientific_rationale/19_surrogate_model.md) (model) and
 [18](scientific_rationale/18_acceptance_criteria.md) (criteria). Items, in
 order:

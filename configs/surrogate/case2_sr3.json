@@ -1,0 +1,107 @@
+{
+  "data_dir": "/home/pher/MCD/pm-dem-sm/.claude/worktrees/data-processing-rationale/data/processed/sic_dataset_20s_dt0p0001_parquet",
+  "frame_glob": "frame_*.parquet",
+  "feature_cols": [
+    "x",
+    "y",
+    "z",
+    "r"
+  ],
+  "model_path": "models/rnnsr_rmic_s4.keras",
+  "frames_in": 15,
+  "dem_backend": "yade",
+  "dem_scenario": null,
+  "dem_run_dir": null,
+  "do_simulate": false,
+  "do_process": false,
+  "do_train": false,
+  "do_predict": true,
+  "do_metrics": false,
+  "do_visualization": false,
+  "training": {
+    "dataset_dir": "data/processed/sag_a_train_rmic_s4",
+    "epochs": 20,
+    "batch_size": 500,
+    "learning_rate": 0.01,
+    "gru_units": 20,
+    "dense_units": 15,
+    "train_seed": 0
+  },
+  "prediction": {
+    "target_run": "data/raw/yade_runs/sag_a_dataset_sic_s4",
+    "autoregressive": true,
+    "predict_until_end": true,
+    "max_steps": 200,
+    "predict_batch_size": 2048,
+    "pred_out_dir": "data/interim/predictions/case2_sr3"
+  },
+  "metrics": {
+    "cell_size": 0.3,
+    "min_particles_per_cell": 15,
+    "metrics_dt": 0.05,
+    "center_x": 0.0,
+    "center_y": 0.0,
+    "center_z": 0.0,
+    "n_radial_bins": 12,
+    "n_axial_bins": 12,
+    "mill_radius_m": 5.3564
+  },
+  "stochastic": {
+    "enabled": true,
+    "velocity_cell_size": 0.5588,
+    "velocity_cell_depth": null,
+    "velocity_min_particles_per_cell": 15,
+    "sr_seed": 3
+  },
+  "computing_speed": {
+    "dem_reference_seconds": 86400.0,
+    "dem_data_acquisition_seconds": 0.0
+  },
+  "visualization": {
+    "plane": "xy",
+    "fps": 30,
+    "marker_size": 4.0,
+    "every_nth_frame": 1,
+    "save_figures": false,
+    "show_plots": true
+  },
+  "processing": {
+    "rmic_runs": [
+      "data/raw/yade_runs/sag_a_dataset_rmic_s1",
+      "data/raw/yade_runs/sag_a_dataset_rmic_s2",
+      "data/raw/yade_runs/sag_a_dataset_rmic_s3",
+      "data/raw/yade_runs/sag_a_dataset_rmic_s4",
+      "data/raw/yade_runs/sag_a_dataset_rmic_s5"
+    ],
+    "sic_runs": [
+      "data/raw/yade_runs/sag_a_dataset_sic_s0",
+      "data/raw/yade_runs/sag_a_dataset_sic_s1",
+      "data/raw/yade_runs/sag_a_dataset_sic_s2",
+      "data/raw/yade_runs/sag_a_dataset_sic_s3",
+      "data/raw/yade_runs/sag_a_dataset_sic_s4"
+    ],
+    "processed_dir": "/home/pher/MCD/pm-dem-sm/.claude/worktrees/data-processing-rationale/data/processed",
+    "name_prefix": "sag_a",
+    "window_start_s": 6.0,
+    "train_frames": 20,
+    "period_start_s": 6.0,
+    "period_end_s": 20.0,
+    "period_fraction": 0.04,
+    "validation_fraction": 0.1,
+    "split_seed": 0,
+    "sic_ke_tolerance": 0.1,
+    "sic_reference_span_s": 5.0,
+    "rmic_snapshot_times_s": [
+      15.0,
+      19.5
+    ],
+    "sic_snapshot_times_s": [
+      20.0,
+      50.0,
+      81.5
+    ],
+    "rmic_replacement": null,
+    "sic_replacement": null,
+    "overwrite": false
+  }
+}
