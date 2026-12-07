@@ -86,7 +86,23 @@ def test_default_fields_for_simulate_and_process_stages():
     assert cfg.dem_backend == "yade"
     assert cfg.do_simulate is False
     assert cfg.do_process is False
-    assert cfg.raw_data_dir == REPO_ROOT / "data" / "raw"
+    assert cfg.processing.processed_dir == REPO_ROOT / "data" / "processed"
+    assert cfg.processing.rmic_runs[0] == "data/raw/yade_runs/sag_a_dataset_rmic_s1"
+    assert cfg.processing.sic_runs[-1] == "data/raw/yade_runs/sag_a_dataset_sic_s4"
+
+
+def test_processing_options_from_json_and_flags(tmp_path: Path):
+    path = tmp_path / "cfg.json"
+    path.write_text(
+        json.dumps({"processing": {"rmic_runs": ["a", "b"], "snapshot_times_s": [20.0]}})
+    )
+    cfg = ExperimentConfig.from_json(path)
+    assert cfg.processing.rmic_runs == ["a", "b"]
+    assert cfg.processing.snapshot_times_s == [20.0]
+    flags = config_from_args(
+        build_parser().parse_args(["ml-pipeline", "--split-seed", "3", "--overwrite"])
+    )
+    assert flags.processing.split_seed == 3 and flags.processing.overwrite is True
 
 
 def test_cli_config_json_ignores_other_flags(tmp_path: Path):
@@ -178,7 +194,9 @@ def test_example_pipeline_json_loads():
 def test_run_experiment_pipeline_accepts_flat_overrides(monkeypatch):
     monkeypatch.setattr("pm_dem_sm.experiment_pipeline.silence_tensorflow", lambda: None)
     results = run_experiment_pipeline(
-        ExperimentConfig(do_train=False, do_predict=False, do_metrics=False, do_visualization=False),
+        ExperimentConfig(
+            do_train=False, do_predict=False, do_metrics=False, do_visualization=False
+        ),
         epochs=9,
     )
     assert results["config"].training.epochs == 9
@@ -188,7 +206,9 @@ def test_run_experiment_pipeline_accepts_flat_overrides(monkeypatch):
 def test_run_experiment_pipeline_prints_enabled_stage_banners(capsys, monkeypatch):
     monkeypatch.setattr("pm_dem_sm.experiment_pipeline.silence_tensorflow", lambda: None)
     run_experiment_pipeline(
-        ExperimentConfig(do_train=False, do_predict=False, do_metrics=False, do_visualization=False)
+        ExperimentConfig(
+            do_train=False, do_predict=False, do_metrics=False, do_visualization=False
+        )
     )
     out = capsys.readouterr().out
     assert "pm-dem-sm ml-pipeline" in out

@@ -10,7 +10,6 @@ import pandas as pd
 import pytest
 
 from pm_dem_sm.data_processing import integrity
-from pm_dem_sm.data_processing.integrity import particle_radius_counts_per_file
 
 # --- Helpers -----------------------------------------------------------------
 
@@ -142,12 +141,3 @@ def test_runs_with_different_material_sets_are_inconsistent(tmp_path):
 def test_unknown_condition_raises(tmp_path):
     with pytest.raises(ValueError, match="condition"):
         _check(helpers.write_dataset_run(tmp_path / "run"), "other")
-
-
-def test_particle_radius_counts_per_file(tmp_path):
-    d = tmp_path / "d"
-    d.mkdir()
-    pd.DataFrame({"r": [0.1, 0.1, 0.2]}).to_parquet(d / "a.parquet", index=False)
-    df = particle_radius_counts_per_file(str(d), size_column="r")
-    assert df.shape[0] == 1
-    assert df.to_numpy().sum() > 0

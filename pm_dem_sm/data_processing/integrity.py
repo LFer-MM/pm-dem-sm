@@ -16,8 +16,6 @@ against its 85 s level) each second of the window must be within a
 tolerance of the level that follows the window. Power and charge angle in
 the window are recorded, not used to refuse.
 
-The two older helpers at the end (radius counts per file) serve the
-pre-calibration CSV pipeline and go with it.
 """
 
 from __future__ import annotations
@@ -25,7 +23,6 @@ from __future__ import annotations
 from dataclasses import asdict
 import glob
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -230,46 +227,6 @@ def require_passed(report: dict) -> dict:
     return report
 
 
-def particle_radius_counts_per_file(folder_path, size_column="r"):
-    """Stack the value counts of ``size_column`` per parquet file.
-
-    Args:
-        folder_path: Directory of ``*.parquet`` frames.
-        size_column: Column holding particle radius (default ``"r"``).
-
-    Returns:
-        pandas.DataFrame: Rows are files, columns are distinct radius values,
-        cells are particle counts (missing filled with 0).
-    """
-    all_counts = []
-    for file in glob.glob(os.path.join(folder_path, "*.parquet")):
-        counts = pd.read_parquet(file)[size_column].value_counts()
-        counts.name = os.path.basename(file)
-        all_counts.append(counts)
-    return pd.DataFrame(all_counts).fillna(0)
-
-
-def report_particle_integrity(folder_path, size_column="r"):
-    """Print counts/mean/std of radii across frames as an integrity check.
-
-    Args:
-        folder_path: Directory of ``*.parquet`` frames.
-        size_column: Column holding particle radius (default ``"r"``).
-
-    Returns:
-        pandas.DataFrame: Per-file radius count table from
-        :func:`particle_radius_counts_per_file`.
-    """
-    counts_df = particle_radius_counts_per_file(folder_path, size_column)
-    print("\nCounts per file:\n")
-    print(counts_df)
-    print("\nAverage particle count per size (per file):\n")
-    print(counts_df.mean())
-    print("\nStandard deviation per size (should be ~0 if identical):\n")
-    print(counts_df.std())
-    return counts_df
-
-
 # --- Private helper functions ------------------------------------------------
 
 
@@ -350,7 +307,8 @@ def _window_checks(run_dir, condition, start, end, tol, reference_span, validati
         log = log[log["stage"] == "record"]
     t = log["time"].to_numpy(float) - float(log["time"].iloc[0])
     ref = (t >= end) & (t < end + reference_span)
-    seconds = np.arange(np.floor(start), np.ceil(end))
+    # whole seconds of the window; a last frame a few ms past a second does not open a new one
+    seconds = np.arange(np.floor(start), np.ceil(end - 0.01))
     signals = {}
     for name, col, relative in (
         ("kinetic_energy", "kinetic_J", True),

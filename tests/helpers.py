@@ -61,6 +61,7 @@ def write_dataset_run(
     smoke = Path(__file__).resolve().parents[1] / "configs" / "simulation" / "smoke_test.json"
     scen = load_scenario(smoke).to_dict()
     scen["run"] = {"type": "dataset", "ic_dir": "x"}
+    scen["seed"] = seed
     scen["species"][0]["count"], scen["species"][1]["count"] = n_small, n_large
     (run_dir / "frames").mkdir(parents=True)
     (run_dir / "analysis").mkdir()
