@@ -34,8 +34,13 @@ import re
 import numpy as np
 import pandas as pd
 
-from ..metrics.lacey_mixing_index import detect_tracer_radius, lacey_index_for_frame
-from ..metrics.segregation_profile import radial_fraction_profile
+from ..config import METRIC_CELL_SIZE_M, METRIC_MIN_PARTICLES_PER_CELL, METRIC_RADIAL_BINS
+from ..metrics.lacey_mixing_index import (
+    detect_tracer_radius,
+    lacey_index_for_frame,
+    mill_cell_origin,
+)
+from ..metrics.segregation_profile import mill_radial_bin_edges, radial_fraction_profile
 from . import checks
 from .scenario import SimulationScenario
 
@@ -43,8 +48,6 @@ from .scenario import SimulationScenario
 
 #: Frame columns stored as float32 in the parquet frames.
 FLOAT_COLUMNS = ["x", "y", "z", "r", "vx", "vy", "vz"]
-#: Radial bins of the segregation profile (inside the liner).
-RADIAL_BINS = 12
 #: Calibration targets: SAG_A bulk toe / shoulder interquartile ranges (deg)
 #: (docs/scientific_rationale/15_calibration_targets.md).
 TOE_TARGET_DEG = (213.4, 214.5)
@@ -117,7 +120,7 @@ def load_frames(run_dir: Path | str):
 
 
 def segregation_profiles(
-    frames, scenario: SimulationScenario, n_bins: int = RADIAL_BINS
+    frames, scenario: SimulationScenario, n_bins: int = METRIC_RADIAL_BINS
 ) -> pd.DataFrame:
     """Radial large-particle fraction per frame and layer (C14-3, V19).
 
@@ -133,7 +136,7 @@ def segregation_profiles(
     large_r = scenario.large.radius_m
     layer_w = 2.0 * large_r
     depth = scenario.mill.depth_m
-    edges = np.linspace(0.0, scenario.mill.diameter_m / 2.0, n_bins + 1)
+    edges = mill_radial_bin_edges(scenario.mill.diameter_m / 2.0, n_bins)
     out = []
     for k, t, df in frames:
         z = df["z"].to_numpy(float)
@@ -150,17 +153,25 @@ def segregation_profiles(
 
 
 def lacey_series(
-    frames, scenario: SimulationScenario, cell_size: float = 0.3, min_particles: int = 15
+    frames,
+    scenario: SimulationScenario,
+    cell_size: float = METRIC_CELL_SIZE_M,
+    min_particles: int = METRIC_MIN_PARTICLES_PER_CELL,
 ) -> pd.DataFrame:
     """Lacey's mixing index per frame on cubic cells (balls as tracers; V7 plateau).
+
+    The cells are anchored to the mill (C17-9), the same grid as the metrics
+    stage uses for predictions. Run folders post-processed before C17-9 binned
+    each frame from its own minimum corner.
 
     Returns:
         pandas.DataFrame: ``frame``, ``time``, ``lacey``, ``cells``.
     """
+    origin = mill_cell_origin(scenario.mill.diameter_m / 2.0)
     rows = []
     for k, t, df in frames:
         m, cells, _, _ = lacey_index_for_frame(
-            df, cell_size, detect_tracer_radius(df["r"]), min_particles
+            df, cell_size, detect_tracer_radius(df["r"]), min_particles, origin
         )
         rows.append({"frame": k, "time": t, "lacey": m, "cells": cells})
     return pd.DataFrame(rows)

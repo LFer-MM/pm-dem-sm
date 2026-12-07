@@ -82,6 +82,17 @@ LIFTER_FACE_ANGLE_DEG = 35.0
 #: (``MillGeometry.diameter_m``).
 MILL_DIAMETER_M = SHELL_DIAMETER_M - 2.0 * LINER_PLATE_THICKNESS_M
 
+#: Shared metric definition (C17-9), used by the DEM post-processing and the
+#: metrics stage alike: Lacey and granular-temperature cubic cells of 0.3 m
+#: (two cells across the 0.6 m slice) with at least 15 particles, on a grid
+#: anchored to the mill (origin at x = -R, y = -R, z = 0), and the radial
+#: large-particle fraction in 12 equal bins from the axis to the radius inside
+#: liners (docs/scientific_rationale/14_dataset_runs_and_recording.md,
+#: 17_data_processing.md).
+METRIC_CELL_SIZE_M = 0.3
+METRIC_MIN_PARTICLES_PER_CELL = 15
+METRIC_RADIAL_BINS = 12
+
 #: Rock particle diameter (m); 2.75 inches
 #: (docs/scientific_rationale/12_charge_fill_and_particles.md).
 ROCK_DIAM_M = 0.06985
@@ -252,20 +263,23 @@ class MetricsOptions:
         center_x: Mill central-axis X coordinate (m).
         center_y: Mill central-axis Y coordinate (m).
         center_z: Axial reference point (m) for the axial profile.
-        n_radial_bins: Number of equal-width radial bins.
+        n_radial_bins: Number of equal-width radial bins, 0 to ``mill_radius_m``.
         n_axial_bins: Number of equal-width axial bins.
+        mill_radius_m: Mill radius inside liners (m): the outer edge of the
+            radial bins and, with ``center_x`` / ``center_y``, the origin of
+            the cell grid (``x = center_x - R``, ``y = center_y - R``, ``z = 0``),
+            so ground-truth and predicted frames share one grid (C17-9).
     """
 
-    # Two cells across the 0.6 m slice
-    # (docs/scientific_rationale/14_dataset_runs_and_recording.md).
-    cell_size: float = 0.3
-    min_particles_per_cell: int = 15
+    cell_size: float = METRIC_CELL_SIZE_M
+    min_particles_per_cell: int = METRIC_MIN_PARTICLES_PER_CELL
     metrics_dt: float = 0.05
     center_x: float = 0.0
     center_y: float = 0.0
     center_z: float = 0.0
-    n_radial_bins: int = 12
+    n_radial_bins: int = METRIC_RADIAL_BINS
     n_axial_bins: int = 12
+    mill_radius_m: float = MILL_DIAMETER_M / 2.0
 
 
 @dataclass

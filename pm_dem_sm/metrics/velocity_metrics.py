@@ -1,7 +1,9 @@
 """Velocity-distribution and granular-temperature metrics (paper Fig. 9).
 
 Both are derived from particle velocities finite-differenced between two
-consecutive frames sharing the same particle ids, following Kishida et al.
+frames sharing the same particle ids, one RNNSR time step apart for ground
+truth and prediction alike (position change over Delta t_RNN; the paper does
+not state its definition, docs/scientific_rationale/17_data_processing.md), following Kishida et al.
 (2025), "Surrogate model of DEM simulation for binary-sized particle mixing
 and segregation", Powder Technology 455, 120811, Section 4.1. Granular
 temperature reuses the same cubic-cell grid convention as Lacey's mixing
@@ -37,7 +39,9 @@ def velocity_speed_by_species(df_t, df_t1, dt, tracer_radius):
     return {"large": speed[is_large], "small": speed[~is_large]}
 
 
-def granular_temperature_by_cell(df_t, df_t1, dt, cell_size, min_particles_per_cell=15):
+def granular_temperature_by_cell(
+    df_t, df_t1, dt, cell_size, min_particles_per_cell=15, origin=None
+):
     """Compute per-cell granular temperature ``mean(||v_i - <v>_cell||^2) / 3`` (Fig. 9b).
 
     Particles are binned by their position in ``df_t`` into cubic cells of
@@ -52,12 +56,16 @@ def granular_temperature_by_cell(df_t, df_t1, dt, cell_size, min_particles_per_c
         dt: Time spacing between the two frames (seconds).
         cell_size: Cubic cell edge length in meters.
         min_particles_per_cell: Minimum particle count for a cell to contribute.
+        origin: Grid origin ``(3,)``, as for Lacey
+            (:func:`~pm_dem_sm.metrics.lacey_mixing_index.mill_cell_origin`);
+            ``None`` uses the frame's minimum corner.
 
     Returns:
         numpy.ndarray: One granular-temperature value per qualifying cell.
     """
     pos_t, velocity, _ = _matched_velocity(df_t, df_t1, dt)
-    cell_idx = binning.cell_indices(pos_t, cell_size, pos_t.min(axis=0))
+    origin = pos_t.min(axis=0) if origin is None else np.asarray(origin, float)
+    cell_idx = binning.cell_indices(pos_t, cell_size, origin)
 
     temperatures = []
     for group in binning.group_by_cell(cell_idx):

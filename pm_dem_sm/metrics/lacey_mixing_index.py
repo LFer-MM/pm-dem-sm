@@ -49,10 +49,31 @@ def detect_tracer_radius(r_values):
     return float(np.unique(np.round(r_values.astype(float), 12)).max())
 
 
-def lacey_index_for_frame(df, cell_size, tracer_radius, min_particles_per_cell=5):
+def mill_cell_origin(radius_m, center_x=0.0, center_y=0.0):
+    """Return the cell-grid origin anchored to the mill (C17-9).
+
+    The grid starts at ``(center_x - R, center_y - R, 0)``: one corner of the
+    square around the mill's cross section, at the first end wall. Every
+    frame of every run, ground truth or prediction, is then binned on the
+    same cells.
+
+    Args:
+        radius_m: Mill radius inside liners (m).
+        center_x: Mill central-axis X coordinate (m).
+        center_y: Mill central-axis Y coordinate (m).
+
+    Returns:
+        numpy.ndarray: Origin ``(3,)``.
+    """
+    return np.array([center_x - radius_m, center_y - radius_m, 0.0])
+
+
+def lacey_index_for_frame(df, cell_size, tracer_radius, min_particles_per_cell=5, origin=None):
     """Compute Lacey M on a 3D cell grid for one frame.
 
-    Particles are binned into cubic cells of edge ``cell_size``. Cells with
+    Particles are binned into cubic cells of edge ``cell_size`` starting at
+    ``origin`` (pass :func:`mill_cell_origin` so every frame shares one
+    grid; ``None`` falls back to the frame's own minimum corner). Cells with
     fewer than ``min_particles_per_cell`` are ignored. ``M`` is clipped to
     ``[0, 1]`` (0 = segregated, 1 = randomly mixed).
 
@@ -61,6 +82,7 @@ def lacey_index_for_frame(df, cell_size, tracer_radius, min_particles_per_cell=5
         cell_size: Cubic cell edge length in meters.
         tracer_radius: Radius identifying the tracer (large) species.
         min_particles_per_cell: Minimum count for a cell to contribute to ``M``.
+        origin: Grid origin ``(3,)``; ``None`` uses the frame's minimum corner.
 
     Returns:
         tuple: ``(M, n_cells_used, p_global, mean_particles_per_cell)`` where
@@ -73,7 +95,8 @@ def lacey_index_for_frame(df, cell_size, tracer_radius, min_particles_per_cell=5
     tracer = (r == np.round(tracer_radius, 12)).astype(np.int32)
     p = float(tracer.mean())
 
-    cell_idx = binning.cell_indices(positions, cell_size, positions.min(axis=0))
+    origin = positions.min(axis=0) if origin is None else np.asarray(origin, float)
+    cell_idx = binning.cell_indices(positions, cell_size, origin)
 
     n_list, p_list = [], []
     for idxs in binning.group_by_cell(cell_idx):
