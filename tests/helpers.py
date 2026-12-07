@@ -65,7 +65,13 @@ def write_dataset_run(
     scen["species"][0]["count"], scen["species"][1]["count"] = n_small, n_large
     (run_dir / "frames").mkdir(parents=True)
     (run_dir / "analysis").mkdir()
-    (run_dir / "manifest.json").write_text(json.dumps({"scenario": scen, "dt_s": 2.5e-5}))
+    manifest = {
+        "scenario": scen | {"record": scen["record"] | {"duration_s": duration_s}},
+        "dt_s": 2.5e-5,
+        "threads": 4,
+        "stages": {"record": {"wall_s": 100.0 * duration_s}},
+    }
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
     if validation is None:
         v7 = {"kinetic_s": v7_kinetic_s, "power_s": 1.0, "angle_s": 1.0}
         validation = {"V2": {"status": "pass"}, "V7": {"status": "pass", "value": v7}}
@@ -197,11 +203,12 @@ def metrics_config(tmp_path, with_pred):
     )
 
 
-def processed_datasets(tmp_path):
+def processed_datasets(tmp_path, snapshot_times_s=()):
     """Run the data-processing stage on 2 RMIC + 2 SIC synthetic runs (T 4 s, 10 s each).
 
     Args:
         tmp_path: Scratch directory (pytest's ``tmp_path``).
+        snapshot_times_s: Snapshot times (s) for both conditions' bands.
 
     Returns:
         dict: The stage summary, plus ``runs`` (run directories per condition).
@@ -234,8 +241,8 @@ def processed_datasets(tmp_path):
         period_start_s=1.0,
         period_end_s=9.0,
         sic_reference_span_s=1.0,
-        rmic_snapshot_times_s=[],
-        sic_snapshot_times_s=[],
+        rmic_snapshot_times_s=list(snapshot_times_s),
+        sic_snapshot_times_s=list(snapshot_times_s),
     )
     summary = process_datasets(ExperimentConfig(processing=opts))
     summary["runs"] = runs

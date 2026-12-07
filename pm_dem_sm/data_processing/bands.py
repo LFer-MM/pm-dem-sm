@@ -48,6 +48,10 @@ from .integrity import frame_times
 SNAPSHOT_QUANTILES = (0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95)
 #: Columns read from frames for the metrics.
 _COLUMNS = ["id", "x", "y", "z", "r"]
+#: Frame file of a DEM run, relative to the run directory; predictions use
+#: :data:`PRED_FRAME_FILE` relative to their output directory.
+FRAME_FILE = "frames/frame_{k:05d}.parquet"
+PRED_FRAME_FILE = "pred_frames/pred_frame_{k:05d}.parquet"
 
 
 # --- Public functions --------------------------------------------------------
@@ -114,7 +118,9 @@ def frame_metrics(df: pd.DataFrame, radius_m: float, r_large_m: float) -> tuple[
     return lacey, profile["fraction_large"].to_numpy(float)
 
 
-def replicate_curves(run_dir, frames, radius_m: float, r_large_m: float) -> pd.DataFrame:
+def replicate_curves(
+    run_dir, frames, radius_m: float, r_large_m: float, frame_file=FRAME_FILE, times=None
+) -> pd.DataFrame:
     """Lacey and radial fraction of one run on the given frames.
 
     Args:
@@ -122,16 +128,20 @@ def replicate_curves(run_dir, frames, radius_m: float, r_large_m: float) -> pd.D
         frames: Frame numbers.
         radius_m: Mill radius inside liners (m).
         r_large_m: Large-particle radius (m).
+        frame_file: Frame file pattern relative to ``run_dir`` (a prediction:
+            :data:`PRED_FRAME_FILE`).
+        times: Frame times (s) by frame number; ``None`` reads the run's
+            ``frames_index.csv``.
 
     Returns:
         pandas.DataFrame: One row per frame: ``frame``, ``time``, ``lacey``
         and ``radial_0`` ... ``radial_{bins-1}``.
     """
     run_dir = Path(run_dir)
-    times = frame_times(run_dir)
+    times = frame_times(run_dir) if times is None else times
     rows = []
     for k in frames:
-        df = pd.read_parquet(run_dir / "frames" / f"frame_{k:05d}.parquet", columns=_COLUMNS)
+        df = pd.read_parquet(run_dir / frame_file.format(k=k), columns=_COLUMNS)
         lacey, radial = frame_metrics(df, radius_m, r_large_m)
         row = {"frame": int(k), "time": float(times[k]), "lacey": lacey}
         row.update({f"radial_{b}": float(v) for b, v in enumerate(radial)})
@@ -217,7 +227,13 @@ def band(curves: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 
 def snapshot_metrics(
-    run_dir, frame_t: int, frame_t1: int, radius_m: float, r_large_m: float
+    run_dir,
+    frame_t: int,
+    frame_t1: int,
+    radius_m: float,
+    r_large_m: float,
+    frame_file=FRAME_FILE,
+    times=None,
 ) -> dict:
     """Speed quantiles per species and granular-temperature quantiles of one frame pair.
 
@@ -230,17 +246,18 @@ def snapshot_metrics(
         frame_t1: Snapshot frame.
         radius_m: Mill radius inside liners (m).
         r_large_m: Large-particle radius (m).
+        frame_file: Frame file pattern relative to ``run_dir``.
+        times: Frame times (s) by frame number; ``None`` reads the run's
+            ``frames_index.csv``.
 
     Returns:
-        dict: ``dt_s`` and quantiles (:data:`SNAPSHOT_QUANTILES`) of
-        ``speed_large``, ``speed_small`` (m/s) and ``granular_temperature``
-        (m^2/s^2, per cell).
+        dict: ``dt_s``, ``mean_speed_large`` / ``mean_speed_small`` (m/s) and
+        quantiles (:data:`SNAPSHOT_QUANTILES`) of ``speed_large``,
+        ``speed_small`` (m/s) and ``granular_temperature`` (m^2/s^2, per cell).
     """
     run_dir = Path(run_dir)
-    times = frame_times(run_dir)
-    read = lambda k: pd.read_parquet(  # noqa: E731
-        run_dir / "frames" / f"frame_{k:05d}.parquet", columns=_COLUMNS
-    )
+    times = frame_times(run_dir) if times is None else times
+    read = lambda k: pd.read_parquet(run_dir / frame_file.format(k=k), columns=_COLUMNS)  # noqa: E731
     df_t, df_t1 = read(frame_t), read(frame_t1)
     dt = float(times[frame_t1] - times[frame_t])
     speed = velocity_speed_by_species(df_t, df_t1, dt, _tracer(df_t, r_large_m))
@@ -255,13 +272,17 @@ def snapshot_metrics(
     q = np.array(SNAPSHOT_QUANTILES)
     return {
         "dt_s": dt,
+        "mean_speed_large": float(np.mean(speed["large"])),
+        "mean_speed_small": float(np.mean(speed["small"])),
         "speed_large": np.quantile(speed["large"], q),
         "speed_small": np.quantile(speed["small"], q),
         "granular_temperature": np.quantile(temperature, q),
     }
 
 
-def window_radial_profile(run_dir, frames, radius_m: float, r_large_m: float) -> dict:
+def window_radial_profile(
+    run_dir, frames, radius_m: float, r_large_m: float, frame_file=FRAME_FILE
+) -> dict:
     """Radial large-particle fraction pooled over several frames (C18-2).
 
     Counts are summed over the frames before dividing, so bins with few
@@ -272,6 +293,7 @@ def window_radial_profile(run_dir, frames, radius_m: float, r_large_m: float) ->
         frames: Frame numbers (the revolution ending at a snapshot).
         radius_m: Mill radius inside liners (m).
         r_large_m: Large-particle radius (m).
+        frame_file: Frame file pattern relative to ``run_dir``.
 
     Returns:
         dict: ``fraction`` (per bin, NaN if empty) and ``share`` (fraction of
@@ -282,7 +304,7 @@ def window_radial_profile(run_dir, frames, radius_m: float, r_large_m: float) ->
     n = np.zeros(METRIC_RADIAL_BINS)
     large = np.zeros(METRIC_RADIAL_BINS)
     for k in frames:
-        df = pd.read_parquet(run_dir / "frames" / f"frame_{k:05d}.parquet", columns=_COLUMNS)
+        df = pd.read_parquet(run_dir / frame_file.format(k=k), columns=_COLUMNS)
         profile = radial_fraction_profile(df, _tracer(df, r_large_m), edges)
         counts = profile["n_particles"].to_numpy(float)
         n += counts

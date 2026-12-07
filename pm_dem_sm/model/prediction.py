@@ -27,6 +27,7 @@ Writes ``pred_frames/pred_frame_<frame>.parquet`` (``id, x, y, z, r, time``),
 from __future__ import annotations
 
 from collections import deque
+import os
 from pathlib import Path
 import time
 
@@ -164,6 +165,7 @@ def predict_frames(config: ExperimentConfig, model=None, sr_model=None) -> dict:
         "sr_enabled": sr_opts.enabled,
         "sr_seed": sr_opts.sr_seed if sr_opts.enabled else None,
         "dt_rnn_s": dt,
+        "host_threads": os.cpu_count(),
         "stride": stride,
         "seed_frames": seed_frames,
         "predicted_frames": [predicted[0], predicted[-1], len(predicted)] if predicted else [],

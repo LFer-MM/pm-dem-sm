@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import shutil
+import time
 
 import numpy as np
 import pandas as pd
@@ -98,6 +99,7 @@ def process_datasets(config: ExperimentConfig) -> dict:
         raise ProcessingStopped("runs differ in material set, mill or species", consistency)
     dem_dt = _dem_dt(all_runs[0])
 
+    t_period = time.perf_counter()
     print("Measuring the trajectory period T on the RMIC replicates...")
     periods = {
         str(d): period.trajectory_period(d, opts.period_start_s, opts.period_end_s, dem_dt)
@@ -112,6 +114,7 @@ def process_datasets(config: ExperimentConfig) -> dict:
     t_mean = float(np.mean([p["period_s"] for p in periods.values()]))
     step = period.rnn_time_step(t_mean, interval, opts.period_fraction)
     print(f"T = {t_mean:.3f} s -> Delta t_RNN = {step['stride']} frames = {step['dt_s']:.6f} s")
+    period_seconds = time.perf_counter() - t_period
 
     summary: dict = {
         "period": {"rmic": periods, "mean_s": t_mean},
@@ -119,9 +122,13 @@ def process_datasets(config: ExperimentConfig) -> dict:
         "consistency": consistency,
     }
     for condition in CONDITIONS:
+        t0 = time.perf_counter()
         summary[condition] = _process_condition(
             condition, runs[condition], config, step, interval, dem_dt, summary
         )
+        seconds = period_seconds + time.perf_counter() - t0
+        summary[condition]["processing_seconds"] = seconds
+        _record_seconds(summary[condition], seconds)
     return summary
 
 
@@ -189,6 +196,15 @@ def _process_condition(condition, run_dirs, config, step, interval, dem_dt, summ
         "ranking": ranking.to_dict("records"),
         "refused": refused,
     }
+
+
+def _record_seconds(result: dict, seconds: float) -> None:
+    """Add the condition's processing wall time (with the period measurement) to its manifests."""
+    for folder in (result["train_dir"], result["band_dir"]):
+        path = Path(folder) / "manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["processing_seconds"] = seconds
+        write_json(path, manifest)
 
 
 def _choose(condition, ranking, reports, opts):
@@ -388,4 +404,3 @@ def _prepare(path: Path, overwrite: bool) -> Path:
         shutil.rmtree(path)
     path.mkdir(parents=True)
     return path
-
