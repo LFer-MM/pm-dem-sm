@@ -22,7 +22,7 @@ fixes **which data the model sees, in what form, and which data judges it**.
 | D6 | Validation split (loss monitoring) | Inside the training window, **by particle**: 10 % of particles (all 5 of their windows), stratified by species (balls / rocks), fixed seed. Not by sample, not by time (decided 2026-12-04) |
 | D7 | Features, target and time step | `x, y, z, r` in, next `x, y, z` out (Kishida Fig. 5, Table 1); positions converted to local mean components (Eq. 1). **Delta t_RNN = 0.150075 s** (every 3rd recorded frame): ref. 37's criterion Delta t_RNN <= 0.04 T with the measured mean trajectory period **T = 4.38 s** (0.04 T = 0.175 s; 0.15 s = 3.4 % of T, inside ref. 37's chosen 2.7-3.85 %) (decided 2026-12-04) |
 | D8 | Scaling | **Geometric scaling, nothing fitted from particle data:** `(x, y, z - depth/2) / R`, `r / r_large`, with R = half the diameter inside liners, `depth` and `r_large` **read from the run's scenario / manifest** (SAG_A: R = 5.355 m, depth 0.6 m, r_large 0.06985 m), never written in the code; saved with the model and inverted on its output. Per-axis standardisation rejected (decided 2026-12-04) |
-| D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate", on **every frame**; a failing run is **refused, not repaired** (decided 2026-12-05) |
+| D9 | Integrity gate | A run enters processing only if it passes the checks in Analysis "Integrity gate", on **every frame**; a failing run is **refused, not repaired**; a refused training run stops processing with a report, its replacement (next-ranked, D11) named explicitly; window check strict for RMIC, start-up only for SIC (decided 2026-12-05/06) |
 | D10 | Outputs | One processed dataset per trained model (training arrays + validation split + a manifest); target runs are referenced, not copied; every processed folder gets a row in `docs/data_provenance.md` |
 
 ## Evidence
@@ -352,7 +352,26 @@ missing or extra particle would shift every row:
 | Frames | count = duration / interval (400 RMIC, 1,700 SIC); intervals from `frames_index.csv` uniform within 1e-6 s |
 | Particles | same id set in every frame; 3,437 balls + 17,270 rocks; exactly two radii |
 | Values | all finite; every centre inside the shell (distance from the axis < R) and between the end walls |
-| Window | the training window starts after the slowest **RMIC** quasi-steady time (6.0 s, C14-5), for both conditions. Not each run's own V7 time: that would refuse SIC s1, s3, s4 (V7 7.0 s, a 10 %-tolerance effect; Analysis, "Time step and training window") |
+| Window, RMIC | all three V7 times (kinetic energy, power, charge angle) <= 6.0 s, the window start (measured: 4 / 4-6 / 5 s on every run) |
+| Window, SIC | **start-up over**: kinetic energy of each second of the window (6-9 s) within 10 % of its 9-14 s level (measured: -3 to +10 %). Power and charge angle are **recorded in the manifest, not used to refuse** (measured: -9 to +11 %, -11 to +6 deg) |
+
+**Start-up vs mixing.** A run from rest goes through two processes. The
+start-up (seconds) takes the charge from rest to circulation: kinetic
+energy rises, overshoots at 2-3 s (1.2-1.4 x its later level) and
+settles by 3-7 s, the same in both conditions because it is mechanical.
+Mixing (tens of seconds) then rearranges balls and rocks inside that
+circulation; it moves the heavy steel and so changes power and the charge
+shape. RMIC is mixed from the start: its window is steady on all three
+signals (relative to 9-14 s: kinetic energy -2 to +5 %, power -4 to +5 %,
+angle +-1 deg). SIC is still mixing: its V7 times (power 31-61 s, angle
+64-82 s, against its 85 s level) and its window swings (angle -11 to
++6 deg) record mixing, not an unfinished start-up. **The SIC window is
+therefore not steady, and this is stated, not hidden:** it is the
+condition the SIC-trained model is meant to test (cases 3-4; Kishida's
+own S-IC window was never shown steady either), the SIC seed frames
+(cases 2, 4) are only a starting state, and the main surrogate
+(RMIC-trained) passes the strict check. Kinetic energy is the start-up
+test, as in both Kishida papers.
 
 **Every frame**, not only the frames used for training: the evaluation
 band uses every frame from 9.15 s on, and reading ids and positions of
@@ -360,8 +379,10 @@ band uses every frame from 9.15 s on, and reading ids and positions of
 failure means the DEM run went wrong, and patching it would hide that. A
 refused replicate is left out of the band and reported; with five per
 condition the band survives one loss. If the refused run is the one
-chosen for training (D11), the next-ranked replicate is used and the
-change is recorded in the manifest.
+chosen for training (D11), processing **stops and reports** the failure
+and the next-ranked replicate; it is used only when named explicitly on
+the next run, and the manifest records the refusal and the replacement
+(not automatic: a refused DEM run must be noticed and looked into).
 
 ### Outputs (D10)
 
