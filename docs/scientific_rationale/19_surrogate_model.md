@@ -199,6 +199,26 @@ Kishida's ~540,000 updates; options not taken: a fixed ~2,900 epochs
 (could pass the best point without the validation check), keep 20 epochs
 (under-trained). Uses the validation loss only, as topic 18 allows.
 
+**Pilot 3 (early stopping, code `d942587`):** training stopped at epoch 99
+(best 79, 150 s); best validation loss 2.58e-4 (pilot 2: 3.25e-4). One-step
+bias nearly gone (x +0.8, y -0.1, z -0.2 cm; RMSE 10.6 / 10.1 / 2.9 cm).
+Verdict **fail**: Lacey 63 % of frames inside, mean relative error **1.9 %**
+(Kishida: 1.8 %), radial passes; speed and granular temperature fail.
+
+| | Pilot 3 (SR on) | Diagnostic: SR off | DEM |
+|---|---|---|---|
+| Lacey, 9.15 -> 19.95 s | 1.004 -> 0.967 | 1.005 -> 0.576 | 1.009 -> 0.995 |
+| Ball mean speed at 19.5 s (m/s) | 5.48 | 5.44 | 3.71 |
+| Granular temperature, median (m^2/s^2) | 0.142 | 0.012 | 0.079 |
+| Toe / shoulder (deg) | 235.7 / 52.3 | 231.4 / 61.5 | 241.0 / 35.7 |
+| Corrections, liner / end walls (73 steps) | 294,777 / 234,367 | 341,673 / 147,091 | -- |
+
+With the one-step error small and unbiased, the rollout still drifts: the
+charge moves ~50 % too fast and rides too high, is thrown against the
+liner (~20 % of particles corrected per step) and, without SR, unmixes.
+The errors compound when the model's own output is fed back; the SR term
+partly masks it (Lacey) and is itself too large (granular temperature 1.8 x).
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
