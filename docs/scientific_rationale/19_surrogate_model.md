@@ -182,6 +182,19 @@ a smaller time step (does not remove the cause), no GRU in z (drops part
 of the model), a heavier z weight in the loss (the targets would stay
 noise). Finding 1 (SR noise) is next.
 
+**Re-pilot with Eq. 1 in x, y (code `6e317c6`):** fail (no metric passes).
+End-wall corrections fell from 799,801 to 316,026 (from ~60 % to ~21 % of
+the particles per step) and z now targets the actual 2.2 cm axial motion,
+but the one-step validation errors show a **systematic bias in every axis**
+(x -2.8, y +2.3, z -1.3 cm per step; z RMSE 4.2 cm, twice the axial
+motion). Fed back, it accumulates: without SR, Lacey falls from 1.005 to
+0.47 (the charge unmixes); with SR, to 0.865, and granular temperature is
+~4 x the DEM's. **Cause: under-training.** The validation loss was still
+falling ~15 % over the last 5 of the 20 epochs (both pilots). Table 1's
+20 epochs were set on ~15 million samples per epoch (3 million particles x 5
+windows: ~27,000 updates per epoch, ~540,000 in all); here 93,000 samples
+give 187 updates per epoch, ~3,700 in all, about 145 times fewer.
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
