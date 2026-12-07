@@ -7,8 +7,6 @@ import pytest
 
 from pm_dem_sm.data_processing import period
 
-# --- Tests -------------------------------------------------------------------
-
 
 def test_period_of_circular_orbits_is_recovered(tmp_path):
     run = helpers.write_dataset_run(tmp_path / "run", duration_s=8.0, period_s=2.0)
