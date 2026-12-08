@@ -272,6 +272,29 @@ next tests (SR cell size in the cross-section, M2; smaller RNN time step,
 P2) use the single-run dataset and pilot 3's recipe; training seed
 unchanged.
 
+**M2 (experiment): smaller SR cells in the cross-section** (pilot 3 model,
+SR refitted, one 0.6 m cell through the depth; case 1, SR seed 0).
+Granular temperature 15 / 19.5 s: 0.183 / 0.142 (0.559 m) -> 0.134 / 0.111
+(0.419 m) -> 0.107 / 0.077 (0.279 m), DEM 0.080 / 0.079: most of the
+excess was the mean flow's shear inside the cell counted as random spread.
+Everything else unchanged or slightly worse (ball speed 5.45-5.48 m/s,
+shoulder 52 -> 58 deg, Lacey 0.967 -> 0.950, liner corrections 295k ->
+322k): less noise remixes less of the model's own unmixing.
+
+**P2 (experiment): Delta t_RNN = 2 frames = 0.100 s = 0.023 T**
+(`period_fraction` 0.025, inside Kishida's <= 0.04 T; reprocessed into
+`data/processed_stride2`: 20-frame window 6.10-8.00 s, D11 picks RMIC
+**s1**, 119 predicted steps from 8.10 s; single run, Table 1, early stopping:
+179 epochs, best 159, 267 s, validation 1.25e-4). Case 1, SR seed 0, SR
+cell 0.559 m. With SR: **Lacey passes** (0.8 % error, 1.006 -> 0.986),
+radial passes, ball speed 4.76 (DEM 3.72), toe / shoulder 237.7 / 45.1 deg
+(DEM 240.9 / 35.7), liner corrections 174k over 119 steps (1,466 per step;
+pilot 3: 4,038), granular temperature 0.38 (4.6 x). Without SR: Lacey
+0.905 (pilot 3: 0.576), ball speed 4.69, granular temperature 0.037; toe /
+shoulder not detected. The smaller step cuts the model's drift
+markedly; the granular temperature excess grows (per-step errors divided
+by a shorter step).
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
