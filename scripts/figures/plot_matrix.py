@@ -17,9 +17,11 @@ import numpy as np  # noqa: E402
 
 src, out = Path(sys.argv[1]), Path(sys.argv[2])
 TEXT, TEXT2 = "#191919", "#666666"
-configs = [(3, 559), (3, 419), (3, 279), (2, 559), (2, 419), (2, 279)]
-rows = {c: json.loads((src / f"s{c[0]}_c{c[1]:03d}.json").read_text()) for c in configs}
-labels = [f"{0.05 * s:.2f} s, {c / 1000:.2f} m" for s, c in configs]
+configs = [(3, 559, ""), (3, 419, ""), (3, 279, ""), (2, 559, ""), (2, 419, ""), (2, 279, "")]
+configs += [(3, 279, "pooled_"), (2, 279, "pooled_")]
+configs = [c for c in configs if (src / f"{c[2]}s{c[0]}_c{c[1]:03d}.json").exists()]
+rows = {c: json.loads((src / f"{c[2]}s{c[0]}_c{c[1]:03d}.json").read_text()) for c in configs}
+labels = [f"{0.05 * s:.2f} s, {c / 1000:.2f} m" + (", pooled" if p else "") for s, c, p in configs]
 cases = [
     f"Case {r['case']}\n{r['model'].upper()}->{r['target'].upper()}" for r in rows[configs[0]]
 ]
@@ -53,7 +55,7 @@ panels = [
         None,
     ),
 ]
-fig, axes = plt.subplots(1, 4, figsize=(17, 5.2), dpi=150)
+fig, axes = plt.subplots(1, 4, figsize=(17, 6.4), dpi=150)
 for ax, (title, val, key, fmt, centre) in zip(axes, panels):
     passed = grid(lambda r, k=key: 1.0 if r["verdict"][k] else 0.0)
     if key == "radial":
@@ -87,12 +89,14 @@ for ax, (title, val, key, fmt, centre) in zip(axes, panels):
         color=TEXT2,
     )
     ax.axhline(2.5, color="white", lw=3)
+    if len(configs) > 6:
+        ax.axhline(5.5, color="white", lw=3)
     ax.set_title(title, loc="left", fontsize=10.5, color=TEXT)
     for s in ax.spines.values():
         s.set_visible(False)
 axes[0].set_ylabel("RNN time step, SR cell size", color=TEXT2)
 fig.suptitle(
-    "Stride x SR cell matrix, four cases, SR seed 0 (single-run models, Table 1 network). "
+    "Stride x SR cell matrix, four cases, SR seed 0 (Table 1 network; single-run models unless pooled). "
     "Speed / granular temperature: blue = too low, red = too high",
     x=0.01,
     ha="left",

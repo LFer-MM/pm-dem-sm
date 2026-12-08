@@ -355,6 +355,27 @@ case.** Ball speed fails everywhere; radial passes only in case 1.
   the two knobs trade Lacey (0.10 s) against granular temperature
   (0.15 s, 0.28 m).
 
+**Pooled variants (experiment; fallback option): both time steps, SR
+cells 0.279 m, four cases, SR seed 0.** Pooled RMIC / SIC models from all
+five replicates of each condition (Table 1, early stopping; 0.15 s RMIC =
+pilot 5's network; 0.15 s SIC 135 epochs / 1,137 s; 0.10 s RMIC 84 / 712 s,
+SIC 53 / 449 s); same targets as the matrix (rows in
+`reports/surrogate/matrix/pooled_*.json` and the matrix figure). **Still
+no case passes.**
+
+- **0.10 s pooled, case 1 is the closest so far**: Lacey 0.3 % error,
+  radial pass, ball speed **1.09 x** (4.06 vs 3.72 m/s), toe / shoulder
+  241.6 / 32.1 deg (DEM 240.9 / 35.7), liner corrections 49k; fails on
+  speed (threshold 5 %) and granular temperature (2.5 x).
+- **Pooling removes the 0.10 s SIC slow-down**: the pooled SIC model is
+  too fast (1.17-1.37 x) like every other model, not stalling.
+- At 0.15 s pooled, the SIC-trained model passes Lacey and radial on RMIC
+  (case 3, 1.2 %) while the judged case 2 gets worse (23.7 %).
+- Speed improves with pooling (1.09-1.38 x vs 1.19-1.60 x single-run) but
+  never reaches 5 %; granular temperature at 0.28 m is 1-2.5 x. Case 2
+  (RMIC model -> SIC, 85 s) fails in every configuration (Lacey 4.5-24 %,
+  speed 1.28-1.60 x).
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
