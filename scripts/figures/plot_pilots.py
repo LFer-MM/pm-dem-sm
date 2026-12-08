@@ -43,7 +43,10 @@ PILOTS = [
         "#00b894",
     ),
 ]
-NO_SR = {"Pilot 5: 5 runs pooled": P / "pilot5_pooled_case1_sr_off"}
+NO_SR = {
+    "Pilot 3: 1 run, Table 1 size": (P / "diagnostic3_case1_no_sr", "#257de0"),
+    "Pilot 5: 5 runs pooled": (P / "pilot5_pooled_case1_sr_off", "#00b894"),
+}
 
 
 def style(ax, title):
@@ -81,9 +84,9 @@ ax.fill_between(
 for label, d, _, color in PILOTS:
     L = pd.read_parquet(d / "evaluation_lacey.parquet")
     ax.plot(L["time"], L["pred"], color=color, lw=1.8, label=label + " (SR on)")
-for label, d in NO_SR.items():
+for label, (d, color) in NO_SR.items():
     L = pd.read_parquet(d / "evaluation_lacey.parquet")
-    ax.plot(L["time"], L["pred"], color="#00b894", lw=1.4, ls="--", label=label + " (SR off)")
+    ax.plot(L["time"], L["pred"], color=color, lw=1.4, ls="--", label=label + " (SR off)")
 ax.set_xlabel("time (s)", color=TEXT2)
 ax.set_ylabel("Lacey mixing index (uncapped)", color=TEXT2)
 style(ax, "Case 1 (RMIC model predicting RMIC s4): mixing over the prediction")
