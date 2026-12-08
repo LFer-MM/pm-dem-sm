@@ -311,6 +311,25 @@ toe / shoulder ~270 deg; 1.0-1.5 M end-wall corrections). A 1 s window
 little motion to learn; a small systematic error per step then
 accumulates over 259 steps. Stride 2 is the best of the three time steps.
 
+**Four cases at 0.10 s with 0.279 m SR cells (experiment, SR seed 0;
+single-run models, Table 1; SIC model: SIC s4, 80 epochs, best 60, 123 s,
+validation 1.15e-4).** Only case 1 holds:
+
+| Case | Lacey (error, share in band) | Ball speed, last snapshot (DEM) | Granular T, last (DEM) | Corrections radial / axial |
+|---|---|---|---|---|
+| 1 RMIC -> RMIC s1 | **pass** (1.3 %, 100 %); radial pass | 4.79 (3.72) | 0.21 (0.082) | 200k / 291k |
+| 2 RMIC -> SIC s4 | fail (4.7 %, 35 %); radial fail | 5.38 (3.47) | 0.081 (0.075) | 2.69 M / 2.05 M |
+| 3 SIC -> RMIC s1 | fail (12.6 %, 3 %) | 3.02 (3.72) | 0.25 (0.082) | 10k / 443k |
+| 4 SIC -> SIC s4 | fail (12.3 %, 0.4 %) | **1.56** (3.47), falling | 0.33 (0.075) | 9k / **4.65 M** |
+
+The RMIC model runs the charge too fast on either target; the SIC model
+runs it down (speed 2.85 -> 1.83 -> 1.56 m/s on SIC, charge shape not
+detected, about 6,000 end-wall corrections per step), although both models
+have the same one-step quality (RMSE 7 cm in x, y, 2 cm in z; bias <= 1.4
+cm). Each single-run model carries its own drift; whether the SIC
+behaviour is due to the 0.10 s step is not known (SIC was not run at 0.15
+s).
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
