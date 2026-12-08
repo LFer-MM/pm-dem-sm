@@ -542,7 +542,18 @@ model."
   training window is, not about which initial condition it came from.
 - **Pooled training** (several RMIC windows in one model): an extension
   beyond Kishida; only if the chosen-run model falls outside the band in a
-  way that suggests it learned one packing.
+  way that suggests it learned one packing. **Implemented as an option**
+  (`processing.pool_replicates`, off by default, `9c24fee`): the training
+  window of every accepted replicate in `<prefix>_train_<condition>_pooled`.
+  Tried in pilot 5 and the pooled variants of topic 19 (closest results so
+  far, still failing); **decided 2026-12-07: not part of the base method,
+  kept as a fallback**. D5 / D11 unchanged.
+- **Shorter time step (topic 19 experiments).** D7 stays 0.15 s. Within
+  Kishida's <= 0.04 T, 0.10 s (`period_fraction` 0.025, own folder
+  `data/processed_stride2`) improves Lacey but raises granular temperature
+  and slows the single-run SIC model; 0.05 s collapses. With 20 frames
+  the window shrinks to 2.0 / 1.0 s and D11 then picks RMIC s1 (SIC s4
+  unchanged).
 - **Kishida's velocity definition:** add their refs. [42, 43] (the first
   RNNSR papers, cited for granular temperature) to Zotero to check how
   they obtain RNNSR and DEM velocities; if they differ from ours, report

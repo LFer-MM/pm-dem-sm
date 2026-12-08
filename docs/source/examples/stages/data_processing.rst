@@ -40,6 +40,17 @@ and names the next one; set ``processing.rmic_replacement`` (or
 ``pm-dem-sm ml-pipeline --config <json>`` with ``"do_process": true`` and a
 ``"processing"`` object (the run lists are set in JSON only).
 
+Two options are for experiments, not the base method (topic 19): with
+``processing.pool_replicates`` set, the stage also writes
+``<prefix>_train_<condition>_pooled/``, the training window of every
+accepted replicate in one dataset (same frames, scaling and split; the
+single-run folders are written as before), or call
+:func:`~pm_dem_sm.data_processing.run_data_processing.write_pooled_training`
+on an already processed folder. ``processing.period_fraction`` below 0.04
+gives a shorter RNNSR step (0.025 -> 2 frames = 0.10 s); write such a set
+to its own ``processed_dir``, since its window, seed frames and bands all
+change.
+
 The gate on its own:
 
 .. code-block:: python

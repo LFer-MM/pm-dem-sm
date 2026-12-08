@@ -6,7 +6,14 @@ The extended-RNNSR itself, between the processed data of
 the prediction loop, how predicted particles are kept inside the mill, the
 stochastic (SR) term, the random seeds and the software.
 
-**Status: decided by the author 2026-12-07 (M1-M6).**
+**Status: decided by the author 2026-12-07 (M1-M6); M1 amended
+2026-12-07 (early stopping), Eq. 1 in x, y only (topic 17, D7). Pilot
+phase 2026-12-07 / 08: pilots 1-5 and the experiments below (SR cell
+size, RNN time step, the four cases, a stride x cell matrix, pooled
+variants). No surrogate passes yet and **no experimental setting is
+adopted**: the decisions above stand (Delta t_RNN 0.15 s, SR cell 0.559 m,
+single-run training); pooling is an option for later (fallback), the SR
+noise calibration is parked. Summary in "Where the experiments stand".**
 
 ## Decision
 
@@ -33,7 +40,15 @@ stochastic (SR) term, the random seeds and the software.
 
 ## Current state
 
-| Where | What |
+Code as of 2026-12-08 (branch `eq1-in-plane`, not yet merged): the
+pending changes below are done (phase 7), plus Eq. 1 in x, y only
+(`6e317c6`), early stopping (`d942587`), the pooled-dataset option
+(`9c24fee`, off by default) and the figure scripts
+(`scripts/figures/plot_pilots.py`, `plot_four_cases.py`,
+`plot_matrix.py`). The table below is the state **before** phase 7, kept
+as the record of what was changed.
+
+| Where | What (before phase 7) |
 |---|---|
 | `model/rnn/model.py` | Table 1 network, He initialisation, Adam, MSE (`18e38cc`, Oct 2026) |
 | `model/rnn/training.py` | Eq. 1 on the training frames (`18e38cc`); trains on `config.train_data_dir` with a split by sample (phase 7: `samples.npz`) |
@@ -376,16 +391,55 @@ no case passes.**
   (RMIC model -> SIC, 85 s) fails in every configuration (Lacey 4.5-24 %,
   speed 1.28-1.60 x).
 
+## Where the experiments stand (2026-12-08)
+
+All runs SR seed 0, Table 1 network, early stopping; figures in
+`reports/figures/` (`pilots_*`, `four_cases_*`, `pooled_s2_*`,
+`pooled_s3_*`, `matrix_stride_cell.png`), matrix rows in
+`reports/surrogate/matrix/`.
+
+| Lever | Within Kishida? | Effect | Status |
+|---|---|---|---|
+| Eq. 1 in x, y only | amendment (D7) | end-wall corrections 60 % -> 21 % per step | adopted |
+| Early stopping | amendment (M1) | removes the under-training bias (pilot 2) | adopted |
+| Bigger network (GRU 64 / Dense 32) | no | validation loss -2 %, Lacey worse | rejected (pilot 4) |
+| Cell depth (two 0.3 m cells) | yes | no effect | rejected; full-depth cell kept |
+| SR cell 0.419 / 0.279 m in x, y | yes (cell size) | granular temperature down to the DEM's at the last snapshot (0.15 s); speed unchanged; Lacey slightly worse | tested, not adopted |
+| Delta t_RNN 0.10 s (stride 2) | yes (<= 0.04 T) | Lacey of case 1 passes; less drift in the RMIC model; granular temperature up; single-run SIC model slows the charge down | tested, not adopted |
+| Delta t_RNN 0.05 s (stride 1) | yes | collapse | rejected |
+| Pooled replicates | no (option, fallback) | speed closer (1.09-1.38 x), right charge shape on RMIC, removes the SIC slow-down; best case: 0.10 s pooled case 1 (Lacey 0.3 %, radial pass, speed 1.09 x, granular temperature 2.5 x) | option, not base method |
+| SR noise calibration (option B) | no | -- | parked |
+
+What fails everywhere: **ball speed** (every model too fast, or too slow
+in the single-run 0.10 s SIC model) and, at the 0.10 s step, **granular
+temperature**; the judged **case 2** (RMIC model -> SIC, 85 s) fails in
+every configuration (Lacey 4.5-24 %, speed 1.28-1.60 x). The cause is a
+systematic drift of the network over many fed-back steps (one-step errors
+of ~7 cm in x, y with <= 1.4 cm bias), not the noise.
+
 ## Open items / validation
 
-- **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
-  as in Kishida; part of that fluctuation averages out over a 0.15 s step,
-  so the noise may be large for this step. The earlier walkthrough
-  over-mixed (Lacey 0.75 vs 0.60). If the pilot over-mixes again, the noise
-  size is the first suspect, to be discussed with the author, not retuned
-  silently.
-- Correction counts: if a large share of particles needs correcting at
-  every step, report and discuss.
+- **Next step (author to choose, 2026-12-08):** (1) report the method as
+  it stands, the matrix and pooled variants as evidence; (2) a parked
+  departure from Kishida aimed at the drift; (3) the best setting with SR
+  seeds 1-4 to measure how much of case 1 is chance.
+- **Parked departures from Kishida** (considered, not tried): predict the
+  displacement x(t+Delta t) - x(t) instead of the absolute next position
+  (targets the drift); the SR noise calibration (option B, Pilot 5 notes);
+  the mill (liner) angle as a network input.
+- **Late SIC window** (topic 17 open item): an SIC model trained on 80-85
+  s, not yet run.
+- **Noise size.** Answered in part: the excess over the DEM's granular
+  temperature is mostly the mean flow's shear inside the 0.559 m cell (M2);
+  at the 0.10 s step the per-step error adds to it.
+- **Correction counts** are reported with every prediction (radial /
+  axial totals and the largest per step); they track the drift (lowest:
+  0.10 s pooled case 1, 49k radial over 119 steps).
+- **Disk use.** A full SIC prediction writes ~0.5-1 GB of frames; the
+  experiment folders keep only `evaluation.json`,
+  `evaluation_lacey.parquet`, `manifest.json`, `corrections.csv`, frame 390
+  and the last frame (thinned 2026-12-08, see `docs/data_provenance.md`).
+  The full 4 x 5 run needs its frames kept or thinned after evaluation.
 
 ## Pending code changes
 

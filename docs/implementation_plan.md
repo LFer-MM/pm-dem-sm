@@ -273,6 +273,15 @@ Then the **pilot**: case 1 with seed 0, to check the loop end to end,
 the correction counts and the noise size (topic 19, open items), before
 the full set of 4 cases x 5 SR seeds.
 
+**Pilot phase (2026-12-07 / 08, branch `eq1-in-plane`, pushed, not
+merged):** the pilot failed; changes made since: Eq. 1 in x, y only
+(`6e317c6`), early stopping (`d942587`), pooled training dataset as an
+option (`9c24fee`), figure scripts. Experiments (SR cell size, time step,
+four cases, stride x cell matrix, pooled variants) and their results:
+topic 19, "Where the experiments stand". No setting adopted; **the full 4 x
+5 run waits** for the author's choice of next step. Still to update: the
+Sphinx pages and diagram listed above.
+
 ## Starting a phase
 
 In a new session in the repository:
