@@ -1,7 +1,9 @@
 """Figures of the four surrogate cases at Delta t_RNN 0.10 s with 0.28 m SR cells (SR seed 0).
 
-Usage: plot_four_cases.py <data_root> <out_dir>
-Writes four_cases_lacey.png, four_cases_section.png, four_cases_velocity.png.
+Usage: plot_four_cases.py <data_root> <out_dir> [<name> <title> <case1> <case2> <case3> <case4>]
+Writes <name>_lacey.png, <name>_section.png, <name>_velocity.png; without the
+optional arguments, name four_cases and the single-run 0.10 s predictions. Each
+case's target run is read from its prediction manifest.
 """
 
 import json
@@ -25,13 +27,22 @@ P = root / "data/interim/predictions"
 RUNS = root / "data/raw/yade_runs"
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 RMIC_C, SIC_C, DEM_C = "#257de0", "#f2a600", "#8a8a8a"
-TARGET = {"rmic": "sag_a_dataset_rmic_s1", "sic": "sag_a_dataset_sic_s4"}
-CASES = [
-    (1, "rmic", "rmic", P / "p2_stride2/case1_sr_on_cell279"),
-    (2, "rmic", "sic", P / "p2s2_cell279/case2_sr0"),
-    (3, "sic", "rmic", P / "p2s2_cell279/case3_sr0"),
-    (4, "sic", "sic", P / "p2s2_cell279/case4_sr0"),
-]
+MODELS = {1: ("rmic", "rmic"), 2: ("rmic", "sic"), 3: ("sic", "rmic"), 4: ("sic", "sic")}
+if len(sys.argv) > 3:
+    NAME, TITLE, dirs = sys.argv[3], sys.argv[4], [Path(d) for d in sys.argv[5:9]]
+else:
+    NAME, TITLE = "four_cases", "Four cases, Delta t_RNN 0.10 s, SR cells 0.28 m, SR seed 0"
+    dirs = [
+        P / "p2_stride2/case1_sr_on_cell279",
+        P / "p2s2_cell279/case2_sr0",
+        P / "p2s2_cell279/case3_sr0",
+        P / "p2s2_cell279/case4_sr0",
+    ]
+CASES = [(n, *MODELS[n], d) for n, d in zip((1, 2, 3, 4), dirs)]
+TARGET = {
+    t: Path(json.loads((d / "manifest.json").read_text())["target_run"]).name
+    for _, _, t, d in CASES
+}
 COLOR = {"rmic": RMIC_C, "sic": SIC_C}
 
 
@@ -76,14 +87,14 @@ for ax, (n, model, target, d) in zip(axes.ravel(), CASES):
     ax.set_ylabel("Lacey (uncapped)", color=TEXT2, fontsize=9)
     ax.legend(frameon=False, fontsize=7.5, loc="lower right", labelcolor=TEXT)
 fig.suptitle(
-    "Four cases, Delta t_RNN 0.10 s, SR cells 0.28 m, SR seed 0",
+    TITLE,
     x=0.01,
     ha="left",
     color=TEXT,
     fontsize=12,
 )
 fig.tight_layout()
-fig.savefig(out / "four_cases_lacey.png", facecolor="white")
+fig.savefig(out / f"{NAME}_lacey.png", facecolor="white")
 
 
 # --- 2. Cross-sections at the end of each prediction ---------------------------
@@ -146,7 +157,7 @@ for row, target in enumerate(("rmic", "sic")):
         )
 axes[0, 0].legend(frameon=False, fontsize=8, loc="upper left", markerscale=6, labelcolor=TEXT)
 fig.tight_layout()
-fig.savefig(out / "four_cases_section.png", facecolor="white")
+fig.savefig(out / f"{NAME}_section.png", facecolor="white")
 
 # --- 3. Ball speed and granular temperature per snapshot ------------------------
 fig, axes = plt.subplots(2, 2, figsize=(12, 7), dpi=150)
@@ -197,5 +208,5 @@ for col, target in enumerate(("rmic", "sic")):
     for ax in axes[:, col]:
         ax.legend(frameon=False, fontsize=8, labelcolor=TEXT)
 fig.tight_layout()
-fig.savefig(out / "four_cases_velocity.png", facecolor="white")
-print("written", sorted(p.name for p in out.glob("four_cases_*.png")))
+fig.savefig(out / f"{NAME}_velocity.png", facecolor="white")
+print("written", sorted(p.name for p in out.glob(f"{NAME}_*.png")))
