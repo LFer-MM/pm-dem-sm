@@ -204,4 +204,9 @@ docs/diagrams/*.browser-check.json
 .archify/
 
 # Trained surrogate models (topic 19): reproducible from configs/surrogate/
-/models/rnnsr_*
+/models/*
+!/models/.gitkeep
+!/models/rnn_gru_sic_model/
+
+# Claude Code worktrees
+.claude/worktrees/
