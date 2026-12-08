@@ -295,6 +295,22 @@ shoulder not detected. The smaller step cuts the model's drift
 markedly; the granular temperature excess grows (per-step errors divided
 by a shorter step).
 
+**P2 + M2 combined (experiment):** the 0.10 s model with SR cells of
+0.279 m. Lacey **passes** (1.3 % error, 1.006 -> 0.976), radial passes,
+granular temperature 0.23 / 0.21 (DEM 0.086 / 0.082; 2.6 x, from 4.6 x),
+ball speed 4.79 (DEM 3.72), toe / shoulder 237.7 / 47.8 deg, liner
+corrections 200k. Fails on speed and granular temperature.
+
+**Stride 1 (experiment): Delta t_RNN = 0.050 s = 0.011 T**
+(`data/processed_stride1`: 20-frame window 6.05-7.00 s, D11 picks s1,
+259 steps; 30 epochs, best 10, 47 s, validation 5.9e-5; SR cells 0.279 m).
+**Collapse**: the charge settles at the bottom and segregates completely
+(Lacey 1.006 -> 0.096 with SR, 0.002 without; ball speed 0.96 / 0.21 m/s;
+toe / shoulder ~270 deg; 1.0-1.5 M end-wall corrections). A 1 s window
+(0.22 T) and per-step moves of a few centimetres leave the network too
+little motion to learn; a small systematic error per step then
+accumulates over 259 steps. Stride 2 is the best of the three time steps.
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
