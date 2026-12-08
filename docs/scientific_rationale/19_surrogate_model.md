@@ -330,6 +330,31 @@ cm). Each single-run model carries its own drift; whether the SIC
 behaviour is due to the 0.10 s step is not known (SIC was not run at 0.15
 s).
 
+**Matrix (experiment): Delta t_RNN {0.15, 0.10 s} x SR cell {0.559, 0.419,
+0.279 m} x four cases, SR seed 0** (single-run models, Table 1; the
+networks are identical across cell sizes, only the SR is refitted; new:
+the 0.15 s SIC model, 90 epochs, best 70, 120 s, validation 2.64e-4;
+summaries `reports/surrogate/matrix/`, figure
+`reports/figures/matrix_stride_cell.png`). **No configuration passes any
+case.** Ball speed fails everywhere; radial passes only in case 1.
+
+- **Time step.** 0.10 s improves Lacey (case 1 passes at every cell size,
+  0.8-1.3 %; case 2 error 10-12 % -> 4.5 %) but raises granular
+  temperature (2.5-6.6 x at 0.56 m) and makes the **SIC model too slow**
+  (0.45-0.85 x DEM). At 0.15 s **every** model is too fast (1.2-1.6 x),
+  the SIC model included: **the SIC collapse comes from the 0.10 s step**,
+  not from the SIC data alone.
+- **SR cell size.** Smaller cells lower granular temperature in every
+  case; at 0.15 s with 0.279 m the last-snapshot value is 0.69-1.15 x the
+  DEM's in all four cases (the check still fails on the earlier
+  snapshots). It barely changes speed and makes Lacey slightly worse (less
+  remixing), except that at 0.10 s less noise also slows the SIC model
+  further.
+- **Speed is the model's drift, not the noise**: no cell size moves it,
+  and no combination of the two knobs fixes it. Within Kishida's method
+  the two knobs trade Lacey (0.10 s) against granular temperature
+  (0.15 s, 0.28 m).
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
