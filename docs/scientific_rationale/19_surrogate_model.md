@@ -264,6 +264,14 @@ temperature becomes a weaker check. The user prefers to stay with
 Kishida's method for now (2026-12-07); alternatives considered: A
 (sigma_v / sqrt 2, covers only the doubling), C (keep, report the excess).
 
+**Pooling replicates: optional, not part of the base method** (decided
+2026-12-07). Kishida train on one run; pooling (pilot 5) stays available
+(`processing.pool_replicates`, off by default) as a fallback if nothing
+within Kishida's method works, and is kept in mind for later tries. The
+next tests (SR cell size in the cross-section, M2; smaller RNN time step,
+P2) use the single-run dataset and pilot 3's recipe; training seed
+unchanged.
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
