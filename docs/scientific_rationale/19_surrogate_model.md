@@ -253,6 +253,17 @@ depth):** no effect - granular temperature 0.271 -> 0.276 (DEM 0.079),
 Lacey 0.922 -> 0.924, speed and corrections unchanged. The full-depth
 cell (M4) stays.
 
+**Parked (not adopted, for later): calibrating the SR noise.** Option B:
+one factor k on sigma_v, chosen in short rollouts inside the training
+window (DEM-seeded, SR on, fed back) so the surrogate's granular
+temperature matches the DEM's there; no test-period data. Reason it might
+be needed: independent per-step draws (Eq. 4) double the variance of
+frame-to-frame changes, and the noise also travels through the model.
+Cost: a departure from Kishida (one fitted number), and granular
+temperature becomes a weaker check. The user prefers to stay with
+Kishida's method for now (2026-12-07); alternatives considered: A
+(sigma_v / sqrt 2, covers only the doubling), C (keep, report the excess).
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
