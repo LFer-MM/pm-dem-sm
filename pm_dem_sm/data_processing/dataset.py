@@ -4,23 +4,43 @@ from __future__ import annotations
 
 import numpy as np
 
+# --- Constants ---------------------------------------------------------------
 
-def local_mean_positions(pos, vel, dt_rnn):
+#: Axes Eq. 1 is applied to: x and y, the plane of motion. Along the mill
+#: axis the instantaneous velocity does not describe the motion over one
+#: RNNSR step (correlation of v_z dt with the actual 0.15 s displacement
+#: 0.31, against 0.97 in x; v_z dt RMS 4.6 cm against an actual 2.2 cm), so
+#: subtracting it adds noise; z stays the actual position (decided
+#: 2026-12-07, docs/scientific_rationale/17_data_processing.md, D7, and
+#: 19_surrogate_model.md, "Pilot").
+LOCAL_MEAN_AXES = (0, 1)
+
+
+# --- Public functions --------------------------------------------------------
+
+
+def local_mean_positions(pos, vel, dt_rnn, axes=LOCAL_MEAN_AXES):
     """Convert raw DEM positions to local mean components (Kishida et al. 2025, Eq. 1).
 
     ``x_bar_i^{t - dt} = x_i^t - v_i * dt_RNN``: the displacement implied by
     each particle's instantaneous DEM velocity (its local variability
     component) is subtracted, leaving the local mean component the RNN learns.
+    Applied on ``axes`` only (:data:`LOCAL_MEAN_AXES`: x and y); the other
+    components are returned unchanged.
 
     Args:
-        pos: Position tensor of shape ``(T, N, 3)``.
-        vel: DEM velocity tensor of shape ``(T, N, 3)``, aligned with ``pos``.
+        pos: Position tensor of shape ``(..., 3)``.
+        vel: DEM velocity tensor aligned with ``pos``.
         dt_rnn: RNN time step Delta t_RNN (seconds).
+        axes: Components converted.
 
     Returns:
         numpy.ndarray: Local mean positions, same shape and dtype as ``pos``.
     """
-    return (pos - vel * dt_rnn).astype(pos.dtype)
+    out = np.array(pos, copy=True)
+    for a in axes:
+        out[..., a] = pos[..., a] - vel[..., a] * dt_rnn
+    return out.astype(np.asarray(pos).dtype)
 
 
 def build_supervised_dataset(pos, rad, frames_in):

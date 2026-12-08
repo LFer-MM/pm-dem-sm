@@ -92,6 +92,14 @@ def train_and_save(config: ExperimentConfig):
         "frames": manifest["frames"],
         "training": {
             "train_seed": train.train_seed,
+            "early_stopping": train.early_stopping,
+            "patience": train.patience,
+            "max_updates": train.max_updates,
+            "epochs_run": len(losses.get("loss", [])),
+            "best_epoch": int(np.argmin(losses["val_loss"])) + 1
+            if losses.get("val_loss")
+            else None,
+            "best_val_loss": min(losses["val_loss"]) if losses.get("val_loss") else None,
             "epochs": train.epochs,
             "batch_size": train.batch_size,
             "learning_rate": train.learning_rate,

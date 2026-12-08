@@ -44,9 +44,11 @@ def test_local_mean_positions_subtracts_velocity_displacement():
 
     out = local_mean_positions(pos, vel, dt_rnn=0.05)
 
-    # Eq. 1: x_bar = x - v * dt_RNN = 1 - 2 * 0.05
+    # Eq. 1 in x, y: x_bar = x - v * dt_RNN = 1 - 2 * 0.05; z unchanged
     assert out.dtype == np.float32
-    assert np.allclose(out, 0.9)
+    assert np.allclose(out[..., :2], 0.9)
+    assert np.allclose(out[..., 2], 1.0)
+    assert np.allclose(local_mean_positions(pos, vel, 0.05, axes=(0, 1, 2)), 0.9)
 
 
 def test_train_test_split_sizes_and_reproducible_with_seed():

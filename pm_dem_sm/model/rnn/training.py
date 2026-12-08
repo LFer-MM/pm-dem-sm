@@ -17,6 +17,7 @@ reads that file, gated by ``ExperimentConfig.do_visualization``.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,12 @@ def seed_everything(train_seed: int) -> None:
 
     tf.keras.utils.set_random_seed(int(train_seed))
     tf.config.experimental.enable_op_determinism()
+
+
+def max_epochs(n_train: int, batch_size: int, max_updates: int) -> int:
+    """Epochs that fit in ``max_updates`` gradient updates (at least 1)."""
+    per_epoch = max(1, math.ceil(n_train / batch_size))
+    return max(1, max_updates // per_epoch)
 
 
 def train_and_save_rnn(samples, config: ExperimentConfig):
@@ -63,13 +70,25 @@ def train_and_save_rnn(samples, config: ExperimentConfig):
 
     n_train, n_val = int((~val).sum()), int(val.sum())
     print(f"Fitting GRU surrogate ({n_train} training / {n_val} validation samples)...")
+    epochs, callbacks = train.epochs, []
+    if train.early_stopping:
+        import tensorflow as tf
+
+        epochs = max_epochs(n_train, train.batch_size, train.max_updates)
+        callbacks.append(
+            tf.keras.callbacks.EarlyStopping(
+                monitor="val_loss", patience=train.patience, restore_best_weights=True
+            )
+        )
+        print(f"Early stopping on val_loss (patience {train.patience}, at most {epochs} epochs)")
     history = model.network.fit(
         X[~val],
         y[~val],
         validation_data=(X[val], y[val]),
-        epochs=train.epochs,
+        epochs=epochs,
         batch_size=train.batch_size,
-        verbose=1,
+        callbacks=callbacks,
+        verbose=2,
     )
 
     save_path = Path(config.model_path)

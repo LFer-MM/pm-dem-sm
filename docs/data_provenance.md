@@ -191,15 +191,36 @@ K12 folders were replaced (`overwrite`).
 **K14 (12-07):** the four processed folders rebuilt once more (code
 `5435b52`, clean) to record the processing wall time in their manifests
 (RMIC 26.5 s incl. the period measurement); data identical to K13.
+**K15 (12-07, 21:10 UTC):** the four folders rebuilt (code `6e317c6`,
+clean) with Eq. 1 in x and y only (topic 17, D7 amended after pilot 1):
+`samples.npz` targets change in z; 93,180 training / 10,355 validation
+samples; bands, gate, T and training runs unchanged.
+
+Experiment folders of the pilot phase (topic 19; not part of the base
+method; each has its own manifest):
+
+| Folder | Made (UTC) | Code | Content |
+|---|---|---|---|
+| `data/processed/sag_a_train_rmic_pooled/` | 12-07 23:33 | `9c24fee` | pooled training window of RMIC s1-s5 (465,900 training samples, 0.15 s), 140 MB |
+| `data/processed/sag_a_train_sic_pooled/` | 12-08 01:41 | `76c8845` | the same for SIC s0-s4 |
+| `data/processed_stride2/` | 12-08 00:44-01:41 | `fd37d07`, `76c8845` | Delta t_RNN 0.10 s (`period_fraction` 0.025): window 6.10-8.00 s, D11 picks **RMIC s1** and SIC s4; bands from 8.10 s; pooled RMIC / SIC sets; 330 MB |
+| `data/processed_stride1/` | 12-08 00:55 | `657829b` | Delta t_RNN 0.05 s (`period_fraction` 0.015): window 6.05-7.00 s, RMIC s1 / SIC s4; collapsed in prediction; 56 MB |
 
 ## Surrogate (models and predictions)
 
 | Item | Made | Code | Content |
 |---|---|---|---|
-| `models/rnnsr_rmic_s4.{keras,sr.npz,meta.json,history.json}` | 2026-12-07 | `5435b52` | the RMIC model (train seed 0), from `sag_a_train_rmic_s4`; not in git (`.gitignore`), reproducible from `configs/surrogate/train_rmic.json` |
-| `data/interim/predictions/case1_sr0/` | 2026-12-07 | `5435b52` | pilot: case 1, SR seed 0; `evaluation.json` (fail; topic 19, "Pilot") |
-| `data/interim/predictions/diagnostic_case1_no_sr/` | 2026-12-07 | `5435b52` | diagnostic only (SR off), not part of the study |
-| `reports/surrogate/pilot.json` | 2026-12-07 | `5435b52` | pilot summary row |
+| `models/rnnsr_rmic_s4.{keras,sr.npz,meta.json,history.json}` | 2026-12-07 21:25 | `d942587` | the RMIC model of **pilot 3** (train seed 0, early stopping: 99 epochs, best 79), from `sag_a_train_rmic_s4` (K15); not in git (`.gitignore`), reproducible from `configs/surrogate/train_rmic.json`. Replaced the pilot 1 model (moved to `models/pilot1/`) |
+| `models/pilot1/`, `models/pilot2/` | 12-07 19:15 / 21:13 | `5435b52` / `6e317c6` | pilot 1 (Eq. 1 on z, 20 epochs) and pilot 2 (Eq. 1 in x, y, 20 epochs) RMIC models |
+| `models/pilot4_gru64/` | 12-07 23:20 | `ad06a84` | pilot 4, GRU 64 / Dense 32 (experiment) |
+| `models/pilot5_pooled/`, `pilot5_pooled_z2cells/` | 12-07 23:37 | `9c24fee` | pilot 5, pooled RMIC model; the second with the SR refitted on two 0.3 m cells through the depth |
+| `models/m2_cell419/`, `m2_cell279/` | 12-07 21:25 (network) | `d942587` | pilot 3's network, SR refitted on 0.419 / 0.279 m cells |
+| `models/p2_stride2/`, `p2_stride2_cell279/`, `p2_stride1/` | 12-08 00:51-01:05 | `fd37d07`, `d428e7b`, `657829b` | single-run models at 0.10 s (RMIC s1, SIC s4) and 0.05 s (RMIC s1) |
+| `models/matrix/` | 12-08 00:51-02:00 | as above, `8df24f0`, `76c8845` | `base_s3/`, `base_s2/` (the single-run networks; 0.15 s SIC model new, 90 epochs, best 70) and one folder per configuration `s{3,2}_c{559,419,279}/`, `pooled_s{3,2}_c279/` (copied networks or pooled models, SR refitted per cell size) |
+| `data/interim/predictions/` | 12-07 19:15 - 12-08 02:17 | per manifest | pilots (`pilot1_*`, `pilot2_*`, `case1_sr0` = pilot 3, `pilot4_gru64_*`, `pilot5_pooled_*`), diagnostics (`diagnostic*`, `celltest_*`), `m2_cell*`, `p2_stride2/`, `p2s2_cell279/`, `p2_stride1/`, `matrix/<configuration>/case<n>_sr0/`; all SR seed 0, not part of the study's 4 x 5 set. **Frames thinned 2026-12-08** after the disk filled: each folder keeps `evaluation.json`, `evaluation_lacey.parquet`, `manifest.json`, `corrections.csv`, `pred_frame_00390` and its last frame (10.2 GB freed); re-evaluation needs a rerun |
+| `reports/surrogate/pilot.json` | 2026-12-07 | `5435b52` | pilot 1 summary row |
+| `reports/surrogate/matrix/*.json` | 2026-12-08 | `76c8845` | one row per case for each matrix / pooled configuration (verdict, Lacey error, speeds, granular temperature, toe / shoulder, corrections) |
+| `reports/figures/pilots_*`, `four_cases_*`, `pooled_s2_*`, `pooled_s3_*`, `matrix_stride_cell.png` | 2026-12-07 / 08 | scripts in `scripts/figures/` | figures of topic 19 |
 
 ## Rules this file keeps
 

@@ -1,0 +1,214 @@
+[
+ {
+  "stride": 3,
+  "cell_m": 0.2794,
+  "case": 1,
+  "model": "rmic",
+  "target": "rmic",
+  "pooled": true,
+  "verdict": {
+   "lacey": false,
+   "radial": true,
+   "speed": false,
+   "granular_temperature": false,
+   "passed": false
+  },
+  "lacey_rel_error": 0.0537,
+  "lacey_share_inside": 0.11,
+  "lacey_first_last": [
+   1.0045,
+   0.9055
+  ],
+  "ball_speed": [
+   4.078,
+   4.106
+  ],
+  "ball_speed_dem": [
+   3.748,
+   3.712
+  ],
+  "granular_t": [
+   0.1584,
+   0.1526
+  ],
+  "granular_t_dem": [
+   0.0796,
+   0.0793
+  ],
+  "toe_shoulder": [
+   241.2,
+   39.7
+  ],
+  "toe_shoulder_dem": [
+   241.0,
+   35.7
+  ],
+  "corrections": {
+   "radial_total": 75629,
+   "axial_total": 135156,
+   "radial_max_per_step": 1695,
+   "particles": 20707
+  }
+ },
+ {
+  "stride": 3,
+  "cell_m": 0.2794,
+  "case": 2,
+  "model": "rmic",
+  "target": "sic",
+  "pooled": true,
+  "verdict": {
+   "lacey": false,
+   "radial": false,
+   "speed": false,
+   "granular_temperature": false,
+   "passed": false
+  },
+  "lacey_rel_error": 0.2372,
+  "lacey_share_inside": 0.002,
+  "lacey_first_last": [
+   0.8266,
+   0.715
+  ],
+  "ball_speed": [
+   4.124,
+   4.299,
+   4.625
+  ],
+  "ball_speed_dem": [
+   3.542,
+   3.364,
+   3.454
+  ],
+  "granular_t": [
+   0.0916,
+   0.0739,
+   0.069
+  ],
+  "granular_t_dem": [
+   0.0518,
+   0.067,
+   0.07
+  ],
+  "toe_shoulder": [
+   239.4,
+   273.0
+  ],
+  "toe_shoulder_dem": [
+   238.5,
+   37.6
+  ],
+  "corrections": {
+   "radial_total": 1002813,
+   "axial_total": 834676,
+   "radial_max_per_step": 3161,
+   "particles": 20707
+  }
+ },
+ {
+  "stride": 3,
+  "cell_m": 0.2794,
+  "case": 3,
+  "model": "sic",
+  "target": "rmic",
+  "pooled": true,
+  "verdict": {
+   "lacey": true,
+   "radial": true,
+   "speed": false,
+   "granular_temperature": false,
+   "passed": false
+  },
+  "lacey_rel_error": 0.012,
+  "lacey_share_inside": 1.0,
+  "lacey_first_last": [
+   1.0042,
+   0.9791
+  ],
+  "ball_speed": [
+   4.223,
+   4.455
+  ],
+  "ball_speed_dem": [
+   3.748,
+   3.712
+  ],
+  "granular_t": [
+   0.1856,
+   0.1499
+  ],
+  "granular_t_dem": [
+   0.0796,
+   0.0793
+  ],
+  "toe_shoulder": [
+   240.1,
+   40.9
+  ],
+  "toe_shoulder_dem": [
+   241.0,
+   35.7
+  ],
+  "corrections": {
+   "radial_total": 94333,
+   "axial_total": 201130,
+   "radial_max_per_step": 1748,
+   "particles": 20707
+  }
+ },
+ {
+  "stride": 3,
+  "cell_m": 0.2794,
+  "case": 4,
+  "model": "sic",
+  "target": "sic",
+  "pooled": true,
+  "verdict": {
+   "lacey": false,
+   "radial": false,
+   "speed": false,
+   "granular_temperature": false,
+   "passed": false
+  },
+  "lacey_rel_error": 0.0997,
+  "lacey_share_inside": 0.156,
+  "lacey_first_last": [
+   0.8366,
+   0.9176
+  ],
+  "ball_speed": [
+   4.541,
+   4.992,
+   4.765
+  ],
+  "ball_speed_dem": [
+   3.542,
+   3.364,
+   3.454
+  ],
+  "granular_t": [
+   0.1238,
+   0.1021,
+   0.0738
+  ],
+  "granular_t_dem": [
+   0.0518,
+   0.067,
+   0.07
+  ],
+  "toe_shoulder": [
+   238.7,
+   44.8
+  ],
+  "toe_shoulder_dem": [
+   238.5,
+   37.6
+  ],
+  "corrections": {
+   "radial_total": 1134287,
+   "axial_total": 1304335,
+   "radial_max_per_step": 3452,
+   "particles": 20707
+  }
+ }
+]

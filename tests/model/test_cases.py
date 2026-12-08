@@ -40,7 +40,7 @@ class _StubNetwork:
     def summary(self):
         pass
 
-    def fit(self, X, y, validation_data=None, epochs=1, batch_size=1, verbose=1):
+    def fit(self, X, y, validation_data=None, epochs=1, batch_size=1, verbose=1, callbacks=None):
         return _StubHistory({"loss": [1.0], "val_loss": [1.1]})
 
     def save(self, path):

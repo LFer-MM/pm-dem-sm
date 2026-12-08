@@ -37,7 +37,7 @@ class _StubNetwork:
     def summary(self):
         pass
 
-    def fit(self, X, y, validation_data=None, epochs=1, batch_size=1, verbose=1):
+    def fit(self, X, y, validation_data=None, epochs=1, batch_size=1, verbose=1, callbacks=None):
         self.n_train, self.n_val = len(X), len(validation_data[0])
         return _StubHistory({"loss": [1.0, 0.5], "val_loss": [1.1, 0.6]})
 
@@ -98,7 +98,7 @@ def test_training_is_deterministic_for_a_train_seed(tmp_path, processed):
     dataset = Path(processed["rmic"]["train_dir"])
     weights = []
     for name in ("a", "b"):
-        config = _config(tmp_path / name, dataset, epochs=1)
+        config = _config(tmp_path / name, dataset, epochs=1, early_stopping=False)
         model, _ = training.train_and_save(config)
         weights.append([w.copy() for w in model.network.get_weights()])
     assert all(np.array_equal(a, b) for a, b in zip(*weights))
