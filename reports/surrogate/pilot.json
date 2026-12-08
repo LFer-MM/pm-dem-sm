@@ -1,0 +1,20 @@
+{
+  "rows": [
+    {
+      "name": "case1_sr0",
+      "case": 1,
+      "judged": true,
+      "sr_seed": 0,
+      "passed": false,
+      "pass_lacey": false,
+      "pass_radial": true,
+      "pass_speed": false,
+      "pass_granular_temperature": false,
+      "lacey_share_inside": 0.6301369863013698,
+      "lacey_mean_relative_error": 0.018851152359144464,
+      "corrections_radial": 294777,
+      "speed_prediction_only": 335.8611369348022,
+      "speed_all_steps": 2.125182879951531
+    }
+  ]
+}
