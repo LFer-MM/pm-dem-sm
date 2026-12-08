@@ -248,6 +248,11 @@ markedly more physical (charge shape, liner hits, speed); what fails is
 the random part (granular temperature 3.4 x, mixing): the SR noise size,
 the next point.
 
+**Cell-depth test (pilot 5, SR refitted on two 0.3 m cells through the
+depth):** no effect - granular temperature 0.271 -> 0.276 (DEM 0.079),
+Lacey 0.922 -> 0.924, speed and corrections unchanged. The full-depth
+cell (M4) stays.
+
 ## Open items / validation
 
 - **Noise size (pilot).** sigma_v comes from instantaneous DEM velocities,
