@@ -227,6 +227,7 @@ method; each has its own manifest):
 | Item | Made | Code | Content |
 |---|---|---|---|
 | `data/interim/periodic_slice/test1/` | 2026-12-08 23:37 - 12-09 05:15 (5.6 h, 10 threads), 345 MB | `scripts/experiments/periodic_slice/` (branch `periodic-slice-test`) | periodic-slice test 1: `sens_baseline`'s settled bed in a cell periodic along z, liner in 4 pieces, no end walls; its spin-up and record durations (topic 10, "Test options"); log, frames, checkpoints; `test1.log` beside it |
+| `data/interim/periodic_slice/surrogate/`, `models/periodic_slice/` | 2026-12-09 | `surrogate_test.py` | surrogate test: test copies of both runs (`run_wrapped`, `run_unwrapped`, `run_pairs`), processed window and band, predictions (thinned: every 40th frame and the last), `results.json`; models (not in git), ~400 MB |
 | `reports/figures/periodic_slice/` | 2026-12-08 | `compare.py` | `periodic_overview.png`, `periodic_section.png`, `summary.json` against the three baseline seeds |
 
 ## Rules this file keeps

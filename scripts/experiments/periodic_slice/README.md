@@ -35,6 +35,15 @@ record frames of the test and the baselines, read-only, and draws
 `periodic_metrics.png` plus `metrics_summary.json`. For the periodic run
 the velocity pairs use the nearest periodic image in z.
 
+`surrogate_test.py` trains and judges one surrogate on the periodic run and
+one on the end-wall baseline with the same protocol (first 3 s of the
+record train, ~16 s predicted, the run itself as ground truth), using the
+package's processing, training, prediction and evaluation code with
+test-only adjustments for the periodic z (see its docstring); outputs in
+`data/interim/periodic_slice/surrogate/` and `models/periodic_slice/`.
+`ONLY_CASE=periodic REUSE_MODEL=1` re-runs one case with its trained model.
+`surrogate_plot.py` draws `surrogate_metrics.png` and `surrogate_section.png`.
+
 ## Commands (repo root)
 
 ```bash

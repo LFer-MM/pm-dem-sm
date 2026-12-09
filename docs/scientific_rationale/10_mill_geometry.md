@@ -280,6 +280,43 @@ revolutions; end walls = mean +- sd of the 3 baseline seeds):
   measures the end-wall artefact alone. Rock speed -1 %, granular
   temperature +5 %: small. Velocities of the periodic run use the nearest
   periodic image in z (0 of the 19 x 20,707 particle pairs ambiguous).
+- **Surrogate test** (`surrogate_test.py`, 2026-12-09; same protocol on the
+  periodic run and on `sens_baseline`: test copies with times from rotation
+  start, the first 3 s of the record train the Table 1 network (0.15 s
+  step, early stopping, train seed 0), its last 15 frames seed a ~16 s
+  prediction (SR seed 0, autoregressive), judged with the production
+  evaluator against **the run itself**: one run, no replicate band, so a
+  diagnostic, not the study's verdict; `surrogate_metrics.png`,
+  `surrogate_section.png`, `data/interim/periodic_slice/surrogate/results.json`):
+
+  | | End walls | Periodic in z |
+  |---|---|---|
+  | Lacey (mean error, share in +-2 %) | 1.1 %, 96 % (pass) | 1.7 %, 70 % (fail; 0.92 at the end) |
+  | Radial profile | pass | fail (degrades after ~26 s) |
+  | Ball speed / DEM (22, 28, 34 s) | 1.03, 1.00, 1.00 | 1.07, 0.99, 0.96 |
+  | Rock speed / DEM | 1.03, 0.97, 0.96 | 0.97, 0.80, 0.69 |
+  | Granular temperature (median cell) / DEM | 5.6, 5.2, 5.6 | 4.7, 6.0, 7.5 |
+  | Toe / shoulder (DEM) | 242.7 / 40.0 (239.3 / 36.7) | not found (242.3 / 35.5) |
+  | Corrections, liner / end walls (per step) | ~1,000 / ~3,300 | ~2,000 -> ~50 / 0 |
+
+  - The end-wall surrogate, trained on a steady-state window, keeps the
+    speeds within 0-4 % over 16 s (the production pilots, trained on the
+    6-9 s window from rest, ran 20-60 % fast: topic 19); it clamps ~16 %
+    of the particles back between the end walls at every step.
+  - The periodic surrogate tracks the DEM to ~26 s, then the predicted
+    charge pulls away from the liner into a compact blob (liner
+    corrections fall to ~0, rocks slow down). **Probable cause, not
+    verified: the test's z treatment.** Without walls the predicted
+    particles drift along the axis in unwrapped z (the DEM's own unwrapped
+    z spans -2.6 to 4.0 m over the record) beyond the range of the 3 s
+    training window, and the network takes absolute z as input. Next test:
+    shift each particle's input history by whole cells so its latest z lies
+    in the cell (the network then only sees z it was trained on).
+  - First evaluation of the periodic case used z wrapped in the snapshot
+    pairs, which gave crossing particles a 0.6 m jump (DEM granular
+    temperature 0.19 instead of 0.085); corrected by keeping each pair's
+    later frame in the earlier frame's periodic image (DEM and prediction
+    alike) and re-running the periodic prediction with the same model.
 - **Cost:** 5.6 h wall for 34.7 s simulated (10 threads), against 4.8 h
   for the baseline: 1.17x (the smoke test's 1.4x was early-transient).
 - **Status:** a test result; the method is unchanged. A periodic slice
@@ -398,7 +435,9 @@ reported separately because it has no counterpart in the real mill."
 - **Test options (2026-12-08):** periodic test 1 done 2026-12-09 (Analysis,
   "Test options": toe / shoulder / power within ~2 deg / 2 %, end-wall
   axial layering and the centre's ball enrichment removed; Lacey,
-  whole-slice radial profile and speeds unchanged); a deeper-slice
+  whole-slice radial profile and speeds unchanged; surrogate test: end-wall
+  case holds speeds within 4 % over 16 s, periodic case drifts after ~26 s,
+  probably from the test's unwrapped z); a deeper-slice
   test not yet run. Results go here and in
   [16](16_validation_checks.md); neither option replaces the method
   without a separate decision.
