@@ -427,6 +427,11 @@ of ~7 cm in x, y with <= 1.4 cm bias), not the noise.
   displacement x(t+Delta t) - x(t) instead of the absolute next position
   (targets the drift); the SR noise calibration (option B, Pilot 5 notes);
   the mill (liner) angle as a network input.
+- **Early-stopping patience** (from the periodic-slice surrogate test,
+  topic 10, 2026-12-09): validation losses can rise for ~10 epochs before
+  falling again; patience 20 stopped one model at epoch 24 with the epoch-4
+  weights, and patience 40 improved a second model (Lacey error 1.1 ->
+  0.6 %). To be considered for M1 (patience 20 now); not changed.
 - **Late SIC window** (topic 17 open item): an SIC model trained on 80-85
   s, not yet run.
 - **Noise size.** Answered in part: the excess over the DEM's granular

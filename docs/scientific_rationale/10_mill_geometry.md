@@ -30,6 +30,10 @@ Decided 2026-10-22.
 - **End walls frictionless** (baseline). The liner-friction case is a
   one-off sensitivity check (V11), compared on toe, shoulder, power **and
   segregation**. Periodic axial boundaries are not used.
+- **Test options (2026-12-08), not adopted:** a deeper slice and a slice
+  periodic along the mill axis are kept as options **for tests only**, to
+  measure how much the 0.6 m slice and its end walls affect the results.
+  The method above is unchanged (Analysis, "Test options").
 - Every diameter-based quantity uses SAG_A's diameter inside liners,
   10.7128 m (critical speed 13.01 rpm). The Lacey cell is 0.3 m, not
   0.04 D ([14](14_dataset_runs_and_recording.md)).
@@ -160,6 +164,211 @@ this simplification does not affect any model input.
 - Owen & Cleary do not state their slice boundary treatment in this paper;
   no source in the library documents periodic slice ends, so the choice is
   not presented as literature practice.
+- **Revisited 2026-12-08 as a test option** (next section): the earlier
+  leak matches what YADE documents for bodies longer than the periodic
+  cell, and a liner cut into short pieces along the axis avoids it. This
+  does not change the method; it makes a periodic test possible.
+
+### Test options: deeper slice, periodic slice (2026-12-08)
+
+Both are **for tests only**. Neither replaces the 0.6 m slice with
+frictionless end walls; adopting one would be a separate decision, taken
+on the test results.
+
+**What each would change.** Contact and material parameters (topics
+01-04, 07-09) and the checks V9, V10, V11b-e do not depend on the slice
+and carry over. The friction calibration (mu_p 0.3, mu_w 0.5, mu_r 0.16)
+is expected to carry over, because the end walls are frictionless, but
+that has to be confirmed by one run at the calibrated point (3 seeds,
+toe, shoulder and power per metre against the end-wall yardstick 240.0 /
+37.2 +- 0.2 deg / 1,108 kW). If either option were adopted, the following
+would be redone: particle counts (deeper slice only: they scale with depth
+to keep J), initial conditions, the 10 production runs, processed data,
+bands and all surrogate work; V11 and V15 rechecked (V15 uses L / depth).
+
+| Option | How | Cost | Open questions |
+|---|---|---|---|
+| Deeper slice | `mill.depth_m` 0.9 or 1.2 m (multiples of the 0.3 m Lacey cell), counts scaled, frictionless end walls kept | ~2x particles, DEM time and disk per depth doubling (10 production runs ~36 GB at 1.2 m; the system disk has ~9 GB free) | The SR cell through the full depth (topic 19, M4) may need two or more cells in z |
+| Periodic along the axis | `O.periodic`, cell 0.6 m in z and wider than the mill in x, y; no end walls; liner cut into pieces along z | ~1.4x DEM time per simulated second (smoke test), same particles and disk | Must be shown to hold particles (no leak through the liner) and to keep the calibrated toe / shoulder / power |
+
+**What YADE says about periodic cells** (yadedaily 20260115 docstrings
+and shipped examples; Launchpad question 702751, 2022):
+
+- Periodicity is always 3-D ("if you enable periodicity, it is applied in
+  3 direction, no matter what", J. Stransky); a cell much wider than the
+  mill makes x and y periodic in name only.
+- `InsertionSortCollider.allowBiggerThanPeriod`: "tests on bodies sizes
+  will be disabled ... useful when the periodic problem include e.g. a
+  floor modelized with wall/box/facet ... The result is undefined if one
+  large body moves out of the (0,0,0) period." The shipped example
+  `examples/PeriodicBoundaries/periodicSandPile.py` (B. Chareyre, 2012)
+  uses a fixed floor 1,000 times longer than the cell; the Launchpad drum
+  leaked until it was made longer than the cell. Every shipped example uses
+  a fixed body; none rotates.
+- Positions stay unwrapped (`State.pos`; each contact carries a
+  `cellDist` shift); `O.cell.wrap()` returns the position in the cell.
+
+**The test's liner.** A liner extruded beyond the cell (the Launchpad
+workaround) puts facet centres outside the (0,0,0) period, because YADE
+places a facet at its incircle centre: "undefined" per the docstring.
+The test instead cuts the liner into 4 pieces of 0.15 m along z, exactly
+spanning the cell. Each facet is then much smaller than the cell, so the
+collider gives it periodic images like any small body and
+`allowBiggerThanPeriod` stays off (the collider keeps its size checks).
+The mill is moved to the cell centre, since every body must stay in the
+(0,0,0) period; outputs are written back in mill coordinates.
+
+**Test 1 (2026-12-08 / 09, done):** the sensitivity baseline
+(`sens_baseline`, calibrated point, seed 0) from its own settled bed, with
+its spin-up (15.8 s) and record (18.9 s, 3 revolutions); compared with the
+three baseline seeds on drive power, bulk toe / shoulder (production rule),
+the axial profile of balls and particles, and the boundary checks
+(particles crossing z, particles through the liner, facet centres outside
+the cell). Smoke test (0.3 s): 589 particles crossed the z boundary, none
+went through the liner. Scripts, outputs and figures:
+`scripts/experiments/periodic_slice/README.md`.
+
+**Test 1 results** (`reports/figures/periodic_slice/`, record stage, 3
+revolutions; end walls = mean +- sd of the 3 baseline seeds):
+
+| Quantity | End walls | Periodic in z | Difference |
+|---|---|---|---|
+| Bulk toe (deg) | 240.0 +- 0.2 | 242.2 | +2.2 |
+| Bulk shoulder (deg) | 37.4 +- 0.4 | 35.5 | -1.9 |
+| Drive power (kW) | 1,111 +- 7 | 1,129 | +1.6 % |
+| Particles in the outer 0.05 m layers / centre layers | ~3,100 / ~1,400 | ~1,750 / ~1,720 | wall layering gone |
+| Ball fraction in the centre layers | 0.22-0.27 | 0.16-0.17 | the slice average (0.166) everywhere |
+| Ball fraction in the outer 0.05 m layers | 0 | 0.16 | -- |
+
+- **Boundary works:** 20,109 of the 20,707 particles crossed z = 0 / 0.6 m
+  at least once in 5.5 revolutions; **0 went through the liner** and no
+  facet centre left the cell at any logged step (every 0.05 s). The
+  smoke-test checkpoint shows contacts acting across the boundary
+  (sphere-sphere and liner-sphere, cell shifts +-1).
+- **Charge shape and power: small effect.** Toe +2.2, shoulder -1.9 deg,
+  power +1.6 %: outside the replicate scatter, of the size of V11c / V11e
+  (~2 deg) and far below the frictional end walls of V11 (+28.6 deg
+  shoulder). The frictionless end walls do not drive the calibration.
+- **Axial composition: large effect.** The end walls pack a layer of
+  rocks against each wall (twice the particle count of a centre layer, no
+  balls: a 70 mm ball cannot sit within 0.05 m of the wall) and push the
+  balls inward, so the slice centre holds ~45 % more balls than the charge
+  as a whole (0.24 against 0.166). In the periodic slice the profile is
+  flat and every layer holds the slice average. This is the V19 artefact
+  ([16](16_validation_checks.md)), now measured against a slice without
+  it; it bears on segregation metrics (Lacey, radial profile) more than on
+  toe / shoulder.
+- **Production metrics on the same record frames** (`metrics.py`,
+  production definitions, read-only; `periodic_metrics.png`,
+  `metrics_summary.json`):
+
+  | Metric | End walls (3 seeds) | Periodic in z |
+  |---|---|---|
+  | Lacey, record mean (0.3 m cells) | 0.988-0.990 | 0.989 (same decline 1.00 -> 0.98) |
+  | Radial ball fraction, whole slice | -- | the same curve (peak 0.21 at r ~3.8 m) |
+  | Radial ball fraction, centre layer | peak 0.32 | peak 0.21 (= whole slice) |
+  | Radial ball fraction, within 1 ball diameter of z = 0 / 0.6 m | peak 0.14 | peak 0.21 (= whole slice) |
+  | Mean speed over 0.15 s, balls / rocks (m/s) | 3.66 / 4.16 | 3.65 / 4.11 |
+  | Granular temperature, median 0.3 m cell (m^2/s^2) | 0.077 | 0.082 (+5 %) |
+
+  Lacey, the whole-slice radial profile and ball speed (the quantities the
+  surrogate is judged on, [18](18_acceptance_criteria.md)) are **not
+  affected** by the end walls: the rock layer at the walls and the ball
+  enrichment of the centre cancel over the slice, and each 0.3 m Lacey
+  cell spans both. Only the centre / near-wall split (V19) differs, and in
+  the periodic slice both layers equal the whole slice, so that split
+  measures the end-wall artefact alone. Rock speed -1 %, granular
+  temperature +5 %: small. Velocities of the periodic run use the nearest
+  periodic image in z (0 of the 19 x 20,707 particle pairs ambiguous).
+- **Surrogate test** (`surrogate_test.py`, 2026-12-09; same protocol on the
+  periodic run and on `sens_baseline`: test copies with times from rotation
+  start, the first 3 s of the record train the Table 1 network (0.15 s
+  step, early stopping, train seed 0), its last 15 frames seed a ~16 s
+  prediction (SR seed 0, autoregressive), judged with the production
+  evaluator against **the run itself**: one run, no replicate band, so a
+  diagnostic, not the study's verdict; `surrogate_metrics.png`,
+  `surrogate_section.png`, `data/interim/periodic_slice/surrogate/results.json`):
+
+  | | End walls | Periodic in z |
+  |---|---|---|
+  | Lacey (mean error, share in +-2 %) | 1.1 %, 96 % (pass) | 1.7 %, 70 % (fail; 0.92 at the end) |
+  | Radial profile | pass | fail (degrades after ~26 s) |
+  | Ball speed / DEM (22, 28, 34 s) | 1.03, 1.00, 1.00 | 1.07, 0.99, 0.96 |
+  | Rock speed / DEM | 1.03, 0.97, 0.96 | 0.97, 0.80, 0.69 |
+  | Granular temperature (median cell) / DEM | 5.6, 5.2, 5.6 | 4.7, 6.0, 7.5 |
+  | Toe / shoulder (DEM) | 242.7 / 40.0 (239.3 / 36.7) | not found (242.3 / 35.5) |
+  | Corrections, liner / end walls (per step) | ~1,000 / ~3,300 | ~2,000 -> ~50 / 0 |
+
+  - The end-wall surrogate, trained on a steady-state window, keeps the
+    speeds within 0-4 % over 16 s (the production pilots, trained on the
+    6-9 s window from rest, ran 20-60 % fast: topic 19); it clamps ~16 %
+    of the particles back between the end walls at every step.
+  - The periodic surrogate tracks the DEM to ~26 s, then the predicted
+    charge pulls away from the liner into a compact blob (liner
+    corrections fall to ~0, rocks slow down). **Probable cause, not
+    verified: the test's z treatment.** Without walls the predicted
+    particles drift along the axis in unwrapped z (the DEM's own unwrapped
+    z spans -2.6 to 4.0 m over the record) beyond the range of the 3 s
+    training window, and the network takes absolute z as input. Next test:
+    shift each particle's input history by whole cells so its latest z lies
+    in the cell (the network then only sees z it was trained on).
+  - **Cell-shift test (2026-12-09): the probable cause confirmed.** The same
+    trained model, with each particle's input history shifted by whole cells
+    so its latest z lies in the cell before every step (prediction shifted
+    back; `Z_SHIFT=1`, `pred_sr0_zshift`): no collapse. Lacey **passes**
+    (0.9 % mean error, 100 % of frames in +-2 %; end walls 1.1 %, 96 %), rock
+    speed 1.02 / 1.01 / 1.02, granular temperature 4.4 / 4.3 / 4.2 x (end
+    walls 5.2-5.6 x), liner corrections ~1,000 per step and **no end-wall
+    corrections** (end walls: ~3,300 per step); but ball speed 1.11 / 1.15 /
+    1.21 (end walls 1.03 / 1.00 / 1.00), radial profile 11 / 10 / 8 of 12 bins
+    inside (end walls 10 / 10 / 10), toe / shoulder 249.0 / 29.7 deg against
+    the DEM's 242.3 / 35.5. The balls drift outward along the liner, as in
+    the production pilots. **Neither boundary is better on every metric:**
+    the periodic surrogate mixes and moves rocks better and needs no wall
+    clamp; the end-wall surrogate keeps ball speed and the charge shape. One
+    run, one SR seed: a diagnostic. A consistent periodic treatment would
+    also shift the training samples the same way (not done; the model was
+    trained on unwrapped histories).
+  - **Consistent periodic treatment and a fair training rule
+    (2026-12-09).** The training samples shifted by the same whole-cell rule
+    as the prediction inputs (`TRAIN_SHIFT=1`, `pred_sr0_zcell`); a first
+    retraining stopped at epoch 24 with the epoch-4 weights (its validation
+    loss rose between epochs 7 and 17, as for the unshifted model, and
+    patience 20 ran out 3 epochs before it recovered), so both this case and
+    the end-wall case were retrained with **patience 40** (test-only;
+    `PATIENCE=40`, end walls `TAG=_p40`):
+
+    | Patience 40 | End walls | Periodic, z in the cell |
+    |---|---|---|
+    | Epochs (best), best validation loss | 149 (109), 2.92e-4 | 192 (152), 2.35e-4 |
+    | Lacey (mean error, share in +-2 %) | 0.6 %, 100 % (pass) | 0.5 %, 100 % (pass) |
+    | Radial profile (bins inside, 22 / 28 / 34 s) | pass (9 / 9 / 9) | pass (12 / 11 / 11) |
+    | Ball speed / DEM | 1.03, 1.06, 1.07 | 1.06, 1.04, 1.06 |
+    | Rock speed / DEM | 1.01, 0.96, 0.99 | 1.04, 1.00, 0.99 |
+    | Granular temperature / DEM | 4.2-4.4 | 5.2-5.7 |
+    | Toe / shoulder (DEM) | 245.2 / 35.7 (239.3 / 36.7) | 246.4 / 28.8 (242.3 / 35.5) |
+    | Corrections per step, liner / end walls | ~700 / **3,600 -> 5,600** | ~800 / 0 |
+
+    **The two boundaries give surrogates of about the same quality** on this
+    diagnostic: both pass Lacey and radial and keep speeds within ~7 %;
+    the periodic one fits the radial profile better and needs no wall
+    clamp, the end-wall one keeps the shoulder and a lower granular
+    temperature; both fail granular temperature (4-6 x). The end-wall clamp
+    grows during the prediction to ~27 % of the particles per step, which
+    the periodic slice avoids. Side result for topic 19: patience 40
+    improved the end-wall surrogate too (Lacey error 1.1 -> 0.6 %, granular
+    temperature 5.2-5.6 -> 4.2-4.4 x); patience 20 can stop inside a
+    temporary rise of the validation loss.
+  - First evaluation of the periodic case used z wrapped in the snapshot
+    pairs, which gave crossing particles a 0.6 m jump (DEM granular
+    temperature 0.19 instead of 0.085); corrected by keeping each pair's
+    later frame in the earlier frame's periodic image (DEM and prediction
+    alike) and re-running the periodic prediction with the same model.
+- **Cost:** 5.6 h wall for 34.7 s simulated (10 threads), against 4.8 h
+  for the baseline: 1.17x (the smoke test's 1.4x was early-transient).
+- **Status:** a test result; the method is unchanged. A periodic slice
+  for the production runs would be a separate decision (it would redo the
+  ICs, production runs and everything after them).
 
 ### Diameter
 
@@ -270,6 +479,17 @@ reported separately because it has no counterpart in the real mill."
 - V11 end-wall check ([16](16_validation_checks.md)): frictionless vs liner
   friction, 3 revolutions each; compare toe, shoulder, power and
   segregation.
+- **Test options (2026-12-08):** periodic test 1 done 2026-12-09 (Analysis,
+  "Test options": toe / shoulder / power within ~2 deg / 2 %, end-wall
+  axial layering and the centre's ball enrichment removed; Lacey,
+  whole-slice radial profile and speeds unchanged; surrogate test: end-wall
+  case holds speeds within 4 % over 16 s; periodic case collapsed with
+  absolute z; with z shifted into the cell in training and prediction and
+  both trained with patience 40, the two surrogates are of about the same
+  quality, the periodic one without any wall clamp); a deeper-slice
+  test not yet run. Results go here and in
+  [16](16_validation_checks.md); neither option replaces the method
+  without a separate decision.
 
 ## Pending code changes
 
