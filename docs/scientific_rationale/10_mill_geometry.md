@@ -312,6 +312,23 @@ revolutions; end walls = mean +- sd of the 3 baseline seeds):
     training window, and the network takes absolute z as input. Next test:
     shift each particle's input history by whole cells so its latest z lies
     in the cell (the network then only sees z it was trained on).
+  - **Cell-shift test (2026-12-09): the probable cause confirmed.** The same
+    trained model, with each particle's input history shifted by whole cells
+    so its latest z lies in the cell before every step (prediction shifted
+    back; `Z_SHIFT=1`, `pred_sr0_zshift`): no collapse. Lacey **passes**
+    (0.9 % mean error, 100 % of frames in +-2 %; end walls 1.1 %, 96 %), rock
+    speed 1.02 / 1.01 / 1.02, granular temperature 4.4 / 4.3 / 4.2 x (end
+    walls 5.2-5.6 x), liner corrections ~1,000 per step and **no end-wall
+    corrections** (end walls: ~3,300 per step); but ball speed 1.11 / 1.15 /
+    1.21 (end walls 1.03 / 1.00 / 1.00), radial profile 11 / 10 / 8 of 12 bins
+    inside (end walls 10 / 10 / 10), toe / shoulder 249.0 / 29.7 deg against
+    the DEM's 242.3 / 35.5. The balls drift outward along the liner, as in
+    the production pilots. **Neither boundary is better on every metric:**
+    the periodic surrogate mixes and moves rocks better and needs no wall
+    clamp; the end-wall surrogate keeps ball speed and the charge shape. One
+    run, one SR seed: a diagnostic. A consistent periodic treatment would
+    also shift the training samples the same way (not done; the model was
+    trained on unwrapped histories).
   - First evaluation of the periodic case used z wrapped in the snapshot
     pairs, which gave crossing particles a 0.6 m jump (DEM granular
     temperature 0.19 instead of 0.085); corrected by keeping each pair's
@@ -436,8 +453,9 @@ reported separately because it has no counterpart in the real mill."
   "Test options": toe / shoulder / power within ~2 deg / 2 %, end-wall
   axial layering and the centre's ball enrichment removed; Lacey,
   whole-slice radial profile and speeds unchanged; surrogate test: end-wall
-  case holds speeds within 4 % over 16 s, periodic case drifts after ~26 s,
-  probably from the test's unwrapped z); a deeper-slice
+  case holds speeds within 4 % over 16 s; periodic case collapsed with
+  absolute z, and with z shifted into the cell passes Lacey and keeps rock
+  speed but runs balls 11-21 % fast); a deeper-slice
   test not yet run. Results go here and in
   [16](16_validation_checks.md); neither option replaces the method
   without a separate decision.

@@ -68,6 +68,31 @@ class PeriodicBoundary(MillBoundary):
         return getattr(self, "_dem_check", {"skipped": "periodic test: no preview record"})
 
 
+class CellShiftedRNN:
+    """The trained GRU, fed each particle's history shifted by whole cells (periodic z).
+
+    Before each step every particle's input window is moved along z by a
+    whole number of cell lengths so that its latest position lies in
+    0 <= z < depth; the prediction is moved back by the same amount. The
+    network then only sees z it was trained on; the trajectory stays
+    continuous (unwrapped).
+    """
+
+    def __init__(self, inner, scale):
+        """Wrap ``inner`` (an RNNModel) for the mill ``scale``."""
+        self.inner, self.R, self.d = inner, scale.radius_m, scale.depth_m
+
+    def predict(self, windows, batch_size=32):
+        """Predict with z shifted into the cell, then shift back."""
+        w = np.array(windows, np.float32, copy=True)
+        z_last = w[:, -1, 2] * self.R + self.d / 2.0  # metres
+        shift = (np.floor(z_last / self.d) * self.d / self.R).astype(np.float32)
+        w[:, :, 2] -= shift[:, None]
+        y = self.inner.predict(w, batch_size=batch_size)
+        y[:, 2] += shift
+        return y
+
+
 class WrappedSR:
     """SR noise looked up with z wrapped into the cell (the fitted grid has one z cell)."""
 
@@ -100,7 +125,8 @@ def main(root):
             continue
         print(f"\n===== {name} =====", flush=True)
         wrapped, train_run = make_copies(out / name, src, kind)
-        results[name] = run_case(name, out / name, models / name, wrapped, train_run, kind)
+        key = name + ("_zshift" if kind == "periodic" and os.environ.get("Z_SHIFT") else "")
+        results[key] = run_case(name, out / name, models / name, wrapped, train_run, kind)
     (out / "results.json").write_text(json.dumps(results, indent=2, default=str))
     print(json.dumps(results, indent=1, default=str))
 
@@ -211,7 +237,8 @@ def run_case(name, base, model_dir, wrapped, train_run, kind):
         train_and_save(cfg)
 
     cfg.prediction.target_run = train_run
-    cfg.prediction.pred_out_dir = base / "pred_sr0"
+    zshift = kind == "periodic" and bool(os.environ.get("Z_SHIFT"))
+    cfg.prediction.pred_out_dir = base / ("pred_sr0_zshift" if zshift else "pred_sr0")
     cfg.stochastic.sr_seed = 0
     sr = load_sr(cfg.model_path)
     original = pr.MillBoundary
@@ -223,8 +250,13 @@ def run_case(name, base, model_dir, wrapped, train_run, kind):
 
         pr.MillBoundary = _B
         sr = WrappedSR(sr, depth)
+    model = None
+    if zshift:
+        from pm_dem_sm.model.rnn.loading import load_rnn
+
+        model = CellShiftedRNN(load_rnn(cfg.model_path), scale)
     try:
-        pm = pr.predict_frames(cfg, sr_model=sr)
+        pm = pr.predict_frames(cfg, model=model, sr_model=sr)
     finally:
         pr.MillBoundary = original
 
@@ -236,6 +268,7 @@ def run_case(name, base, model_dir, wrapped, train_run, kind):
         pm["test_note"] = (
             "z wrapped into the cell after prediction, except each snapshot pair's later frame, "
             "kept in the earlier frame's periodic image; target = pair-consistent copy"
+            + ("; GRU inputs shifted by whole cells (latest z in the cell)" if zshift else "")
         )
         (pred / "manifest.json").write_text(json.dumps(pm, indent=2, default=str))
     ev = evaluate_prediction(pred, band_dir)

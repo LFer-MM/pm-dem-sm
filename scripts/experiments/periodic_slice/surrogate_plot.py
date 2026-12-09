@@ -26,20 +26,25 @@ from pm_dem_sm.data_processing import integrity  # noqa: E402
 from pm_dem_sm.simulation.mill_geometry import liner_profile  # noqa: E402
 
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
-COLOR = {"endwalls": "#257de0", "periodic": "#e0702a"}
-LABEL = {"endwalls": "end walls", "periodic": "periodic in z"}
+COLOR = {"endwalls": "#257de0", "periodic": "#e0702a", "periodic_zshift": "#2a9d5c"}
+LABEL = {"endwalls": "end walls", "periodic": "periodic, absolute z",
+         "periodic_zshift": "periodic, z shifted into the cell"}
+PRED = {"endwalls": ("endwalls", "pred_sr0"), "periodic": ("periodic", "pred_sr0"),
+        "periodic_zshift": ("periodic", "pred_sr0_zshift")}
 MEDIAN = 3  # index of the 0.50 quantile in SNAPSHOT_QUANTILES
 
 
 def main(base, out):
     base, out = Path(base), Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    cases = ["endwalls", "periodic"]
-    ev = {c: json.loads((base / c / "pred_sr0" / "evaluation.json").read_text()) for c in cases}
+    cases = [c for c in PRED if (base / PRED[c][0] / PRED[c][1] / "evaluation.json").exists()]
+    pdir = {c: base / PRED[c][0] / PRED[c][1] for c in cases}
+    ev = {c: json.loads((pdir[c] / "evaluation.json").read_text()) for c in cases}
 
-    fig, axes = plt.subplots(2, 3, figsize=(16, 8.6), dpi=150)
-    for ax, c in zip(axes[0, :2], cases):
-        L = pd.read_parquet(base / c / "pred_sr0" / "evaluation_lacey.parquet")
+    n = len(cases)
+    fig, axes = plt.subplots(2, max(3, n + 1), figsize=(5.4 * max(3, n + 1), 8.6), dpi=150)
+    for ax, c in zip(axes[0, :n], cases):
+        L = pd.read_parquet(pdir[c] / "evaluation_lacey.parquet")
         eps = 0.02 * L["band_mean"]
         ax.fill_between(L["time"], L["band_mean"] - eps, L["band_mean"] + eps, color="#c9c9c9",
                         alpha=0.5, lw=0, label="DEM run +/- 2 % (pass zone)")
@@ -50,14 +55,14 @@ def main(base, out):
         _style(ax, f"Lacey, {LABEL[c]} (mean error {err:.1f} %, {v})",
                "time from rotation start (s)", "Lacey")
         ax.legend(frameon=False, fontsize=8, labelcolor=TEXT, loc="lower left")
-    lo = min(a.get_ylim()[0] for a in axes[0, :2])
-    hi = max(a.get_ylim()[1] for a in axes[0, :2])
-    for a in axes[0, :2]:
+    lo = min(a.get_ylim()[0] for a in axes[0, :n])
+    hi = max(a.get_ylim()[1] for a in axes[0, :n])
+    for a in axes[0, :n]:
         a.set_ylim(lo, hi)
 
-    ax = axes[0, 2]
+    ax = axes[0, n]
     for c in cases:
-        cs = pd.read_csv(base / c / "pred_sr0" / "corrections.csv")
+        cs = pd.read_csv(pdir[c] / "corrections.csv")
         ax.plot(cs["time"], cs["radial"], color=COLOR[c], lw=1.4, label=f"{LABEL[c]}: liner")
         if cs["axial"].sum():
             ax.plot(cs["time"], cs["axial"], color=COLOR[c], lw=1.0, ls="--",
@@ -78,28 +83,32 @@ def main(base, out):
                 r = [s[key]["pred"][MEDIAN] / s[key]["band_mean"][MEDIAN] for s in snaps]
             else:
                 r = [s[key]["pred"] / s[key]["dem_mean"] for s in snaps]
-            ax.plot(t + (j - 0.5) * 0.4, r, "o", ms=9, color=COLOR[c], markeredgecolor="white",
+            off = (j - (n - 1) / 2) * 0.45
+            ax.plot(t + off, r, "o", ms=9, color=COLOR[c], markeredgecolor="white",
                     markeredgewidth=2, label=LABEL[c])
             for tt, rr in zip(t, r):
-                ax.annotate(f"{rr:.2f}", (tt + (j - 0.5) * 0.4, rr), xytext=(8, 0),
+                ax.annotate(f"{rr:.2f}", (tt + off, rr), xytext=(8, 0),
                             textcoords="offset points", fontsize=8, color=TEXT, va="center")
         ax.axhline(1, color="#8a8a8a", lw=1)
+        ax.set_xlim(t.min() - 2, t.max() + 2.5)
         _style(ax, f"{title} (1 = DEM)", "snapshot time (s)", "ratio")
         ax.legend(frameon=False, fontsize=8, labelcolor=TEXT)
 
     fig.suptitle("Surrogate test: same protocol on the periodic run and on the end-wall baseline "
                  "(train 3 s, predict ~16 s, Table 1 network, SR seed 0)", x=0.01, ha="left",
                  color=TEXT, fontsize=12)
+    for a in axes[1, 3:]:
+        a.axis("off")
     fig.tight_layout()
     fig.savefig(out / "surrogate_metrics.png", facecolor="white")
     plt.close(fig)
 
-    fig, axes = plt.subplots(2, 2, figsize=(12, 12), dpi=150)
+    fig, axes = plt.subplots(n, 2, figsize=(12, 6 * n), dpi=150)
     for row, c in enumerate(cases):
-        run = base / c / "run_wrapped"
+        run = base / PRED[c][0] / "run_wrapped"
         sc = integrity.load_scenario(run)
         times = integrity.frame_times(run)
-        last = sorted((base / c / "pred_sr0" / "pred_frames").glob("pred_frame_*.parquet"))[-1]
+        last = sorted((pdir[c] / "pred_frames").glob("pred_frame_*.parquet"))[-1]
         k = int(last.stem.split("_")[-1])
         prof = np.array(liner_profile(sc.mill))
         th = 2 * np.pi * sc.mill.speed_rpm / 60 * times[k]
