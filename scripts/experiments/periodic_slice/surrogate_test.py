@@ -125,7 +125,12 @@ def main(root):
             continue
         print(f"\n===== {name} =====", flush=True)
         wrapped, train_run = make_copies(out / name, src, kind)
-        key = name + ("_zshift" if kind == "periodic" and os.environ.get("Z_SHIFT") else "")
+        key = name
+        if kind == "periodic" and os.environ.get("TRAIN_SHIFT"):
+            key += "_zcell"
+        elif kind == "periodic" and os.environ.get("Z_SHIFT"):
+            key += "_zshift"
+        key += os.environ.get("TAG", "")
         results[key] = run_case(name, out / name, models / name, wrapped, train_run, kind)
     (out / "results.json").write_text(json.dumps(results, indent=2, default=str))
     print(json.dumps(results, indent=1, default=str))
@@ -199,8 +204,13 @@ def make_copies(base, src, kind):
 
 def run_case(name, base, model_dir, wrapped, train_run, kind):
     """Process, train, predict and evaluate one case; return its summary."""
+    zcell = kind == "periodic" and bool(os.environ.get("TRAIN_SHIFT"))
+    tag = os.environ.get("TAG", "")  # test-only suffix for a repeat (e.g. "_p40")
+    if zcell:
+        model_dir = model_dir.parent / (model_dir.name + "_zcell")
+    model_dir = model_dir.parent / (model_dir.name + tag)
     cfg = ExperimentConfig()
-    cfg.processing.processed_dir = base / "processed"
+    cfg.processing.processed_dir = base / ("processed_zcell" if zcell else "processed")
     cfg.processing.name_prefix = name
     cfg.processing.overwrite = True
     cfg.processing.rmic_snapshot_times_s = SNAPSHOT_T
@@ -215,6 +225,8 @@ def run_case(name, base, model_dir, wrapped, train_run, kind):
         {str(train_run): {"note": "test copy, not gated"}}, ranking, None, summary,
     )
     depth = scale.depth_m
+    if zcell:  # every training sample shifted by whole cells: last input z in the cell
+        shift_samples(train_dir / "samples.npz", scale)
     if kind == "periodic":  # SR fit on wrapped z (one z cell)
         with np.load(train_dir / "window.npz") as w:
             data = {k: w[k] for k in w.files}
@@ -229,6 +241,8 @@ def run_case(name, base, model_dir, wrapped, train_run, kind):
     )
 
     cfg.training.dataset_dir = train_dir
+    if os.environ.get("PATIENCE"):  # test-only override of M1's patience 20
+        cfg.training.patience = int(os.environ["PATIENCE"])
     model_dir.mkdir(parents=True, exist_ok=True)
     cfg.model_path = model_dir / "rnnsr_rmic_s0.keras"
     if os.environ.get("REUSE_MODEL") and cfg.model_path.with_suffix(".meta.json").exists():
@@ -237,8 +251,11 @@ def run_case(name, base, model_dir, wrapped, train_run, kind):
         train_and_save(cfg)
 
     cfg.prediction.target_run = train_run
-    zshift = kind == "periodic" and bool(os.environ.get("Z_SHIFT"))
-    cfg.prediction.pred_out_dir = base / ("pred_sr0_zshift" if zshift else "pred_sr0")
+    zcell = kind == "periodic" and bool(os.environ.get("TRAIN_SHIFT"))
+    zshift = kind == "periodic" and (bool(os.environ.get("Z_SHIFT")) or zcell)
+    cfg.prediction.pred_out_dir = base / (
+        ("pred_sr0_zcell" if zcell else "pred_sr0_zshift" if zshift else "pred_sr0") + tag
+    )
     cfg.stochastic.sr_seed = 0
     sr = load_sr(cfg.model_path)
     original = pr.MillBoundary
@@ -283,7 +300,9 @@ def run_case(name, base, model_dir, wrapped, train_run, kind):
         "snapshots": ev["snapshots"],
         "charge_shape": ev["charge_shape"],
         "corrections": ev["corrections"],
-        "training": {k: meta["training"][k] for k in ("epochs_run", "best_epoch", "best_val_loss")},
+        "training": {
+            k: meta["training"][k] for k in ("epochs_run", "best_epoch", "best_val_loss", "patience")
+        },
         "train_seconds": meta["train_seconds"],
         "predict_seconds": pm["predict_seconds"],
         "angle_check": pm["angle_check"],
@@ -291,6 +310,23 @@ def run_case(name, base, model_dir, wrapped, train_run, kind):
         "predicted": [float(times[plan["predicted"][0]]), float(times[plan["predicted"][-1]]),
                       len(plan["predicted"])],
     }
+
+
+def shift_samples(path, scale):
+    """Shift each training sample (inputs and target) by whole cells: last input z in the cell.
+
+    The same rule as :class:`CellShiftedRNN` at prediction time, so the
+    network is trained and run on the same z range.
+    """
+    with np.load(path) as f:
+        data = {k: f[k] for k in f.files}
+    R, d = scale.radius_m, scale.depth_m
+    z_last = data["X"][:, -1, 2].astype(np.float64) * R + d / 2.0
+    shift = (np.floor(z_last / d) * d / R).astype(np.float32)
+    data["X"][:, :, 2] -= shift[:, None]
+    data["y"][:, 2] -= shift
+    np.savez_compressed(path, **data)
+    print(f"shifted {int((shift != 0).sum())} of {len(shift)} samples by whole cells")
 
 
 def pair_consistent_run(wrapped, unwrapped, pairs, depth):

@@ -329,6 +329,36 @@ revolutions; end walls = mean +- sd of the 3 baseline seeds):
     run, one SR seed: a diagnostic. A consistent periodic treatment would
     also shift the training samples the same way (not done; the model was
     trained on unwrapped histories).
+  - **Consistent periodic treatment and a fair training rule
+    (2026-12-09).** The training samples shifted by the same whole-cell rule
+    as the prediction inputs (`TRAIN_SHIFT=1`, `pred_sr0_zcell`); a first
+    retraining stopped at epoch 24 with the epoch-4 weights (its validation
+    loss rose between epochs 7 and 17, as for the unshifted model, and
+    patience 20 ran out 3 epochs before it recovered), so both this case and
+    the end-wall case were retrained with **patience 40** (test-only;
+    `PATIENCE=40`, end walls `TAG=_p40`):
+
+    | Patience 40 | End walls | Periodic, z in the cell |
+    |---|---|---|
+    | Epochs (best), best validation loss | 149 (109), 2.92e-4 | 192 (152), 2.35e-4 |
+    | Lacey (mean error, share in +-2 %) | 0.6 %, 100 % (pass) | 0.5 %, 100 % (pass) |
+    | Radial profile (bins inside, 22 / 28 / 34 s) | pass (9 / 9 / 9) | pass (12 / 11 / 11) |
+    | Ball speed / DEM | 1.03, 1.06, 1.07 | 1.06, 1.04, 1.06 |
+    | Rock speed / DEM | 1.01, 0.96, 0.99 | 1.04, 1.00, 0.99 |
+    | Granular temperature / DEM | 4.2-4.4 | 5.2-5.7 |
+    | Toe / shoulder (DEM) | 245.2 / 35.7 (239.3 / 36.7) | 246.4 / 28.8 (242.3 / 35.5) |
+    | Corrections per step, liner / end walls | ~700 / **3,600 -> 5,600** | ~800 / 0 |
+
+    **The two boundaries give surrogates of about the same quality** on this
+    diagnostic: both pass Lacey and radial and keep speeds within ~7 %;
+    the periodic one fits the radial profile better and needs no wall
+    clamp, the end-wall one keeps the shoulder and a lower granular
+    temperature; both fail granular temperature (4-6 x). The end-wall clamp
+    grows during the prediction to ~27 % of the particles per step, which
+    the periodic slice avoids. Side result for topic 19: patience 40
+    improved the end-wall surrogate too (Lacey error 1.1 -> 0.6 %, granular
+    temperature 5.2-5.6 -> 4.2-4.4 x); patience 20 can stop inside a
+    temporary rise of the validation loss.
   - First evaluation of the periodic case used z wrapped in the snapshot
     pairs, which gave crossing particles a 0.6 m jump (DEM granular
     temperature 0.19 instead of 0.085); corrected by keeping each pair's
@@ -454,8 +484,9 @@ reported separately because it has no counterpart in the real mill."
   axial layering and the centre's ball enrichment removed; Lacey,
   whole-slice radial profile and speeds unchanged; surrogate test: end-wall
   case holds speeds within 4 % over 16 s; periodic case collapsed with
-  absolute z, and with z shifted into the cell passes Lacey and keeps rock
-  speed but runs balls 11-21 % fast); a deeper-slice
+  absolute z; with z shifted into the cell in training and prediction and
+  both trained with patience 40, the two surrogates are of about the same
+  quality, the periodic one without any wall clamp); a deeper-slice
   test not yet run. Results go here and in
   [16](16_validation_checks.md); neither option replaces the method
   without a separate decision.

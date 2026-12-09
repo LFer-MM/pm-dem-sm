@@ -26,18 +26,25 @@ from pm_dem_sm.data_processing import integrity  # noqa: E402
 from pm_dem_sm.simulation.mill_geometry import liner_profile  # noqa: E402
 
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
-COLOR = {"endwalls": "#257de0", "periodic": "#e0702a", "periodic_zshift": "#2a9d5c"}
+COLOR = {"endwalls": "#257de0", "periodic": "#e0702a", "periodic_zshift": "#2a9d5c",
+         "periodic_zcell": "#8a4fd0", "endwalls_p40": "#257de0"}
 LABEL = {"endwalls": "end walls", "periodic": "periodic, absolute z",
-         "periodic_zshift": "periodic, z shifted into the cell"}
+         "periodic_zshift": "periodic, z shifted (prediction only)",
+         "periodic_zcell": "periodic, z in the cell",
+         "endwalls_p40": "end walls"}
 PRED = {"endwalls": ("endwalls", "pred_sr0"), "periodic": ("periodic", "pred_sr0"),
-        "periodic_zshift": ("periodic", "pred_sr0_zshift")}
+        "periodic_zshift": ("periodic", "pred_sr0_zshift"),
+        "periodic_zcell": ("periodic", "pred_sr0_zcell"),
+        "endwalls_p40": ("endwalls", "pred_sr0_p40")}
+#: Cases drawn: the fair pair, both trained with patience 40 (earlier cases: topic 10, git history).
+SHOW = ["endwalls_p40", "periodic_zcell"]
 MEDIAN = 3  # index of the 0.50 quantile in SNAPSHOT_QUANTILES
 
 
 def main(base, out):
     base, out = Path(base), Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    cases = [c for c in PRED if (base / PRED[c][0] / PRED[c][1] / "evaluation.json").exists()]
+    cases = [c for c in SHOW if (base / PRED[c][0] / PRED[c][1] / "evaluation.json").exists()]
     pdir = {c: base / PRED[c][0] / PRED[c][1] for c in cases}
     ev = {c: json.loads((pdir[c] / "evaluation.json").read_text()) for c in cases}
 
@@ -95,7 +102,7 @@ def main(base, out):
         ax.legend(frameon=False, fontsize=8, labelcolor=TEXT)
 
     fig.suptitle("Surrogate test: same protocol on the periodic run and on the end-wall baseline "
-                 "(train 3 s, predict ~16 s, Table 1 network, SR seed 0)", x=0.01, ha="left",
+                 "(train 3 s, patience 40, predict ~16 s, Table 1 network, SR seed 0)", x=0.01, ha="left",
                  color=TEXT, fontsize=12)
     for a in axes[1, 3:]:
         a.axis("off")

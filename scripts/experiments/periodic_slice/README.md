@@ -44,7 +44,12 @@ test-only adjustments for the periodic z (see its docstring); outputs in
 `ONLY_CASE=periodic REUSE_MODEL=1` re-runs one case with its trained model;
 adding `Z_SHIFT=1` feeds the GRU each particle's history shifted by whole
 cells (latest z in the cell) and writes `pred_sr0_zshift`.
-`surrogate_plot.py` draws `surrogate_metrics.png` and `surrogate_section.png`.
+`TRAIN_SHIFT=1` also shifts the training samples by whole cells (new model in
+`models/periodic_slice/periodic_zcell`, prediction `pred_sr0_zcell`);
+`PATIENCE=40` overrides the early-stopping patience; `TAG=_p40` keeps a
+repeat apart from earlier results (model folder, prediction folder and
+results key get the suffix). `surrogate_plot.py` draws `surrogate_metrics.png`
+and `surrogate_section.png` for the cases listed in its `SHOW`.
 
 ## Commands (repo root)
 
