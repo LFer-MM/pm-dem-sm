@@ -258,6 +258,28 @@ revolutions; end walls = mean +- sd of the 3 baseline seeds):
   ([16](16_validation_checks.md)), now measured against a slice without
   it; it bears on segregation metrics (Lacey, radial profile) more than on
   toe / shoulder.
+- **Production metrics on the same record frames** (`metrics.py`,
+  production definitions, read-only; `periodic_metrics.png`,
+  `metrics_summary.json`):
+
+  | Metric | End walls (3 seeds) | Periodic in z |
+  |---|---|---|
+  | Lacey, record mean (0.3 m cells) | 0.988-0.990 | 0.989 (same decline 1.00 -> 0.98) |
+  | Radial ball fraction, whole slice | -- | the same curve (peak 0.21 at r ~3.8 m) |
+  | Radial ball fraction, centre layer | peak 0.32 | peak 0.21 (= whole slice) |
+  | Radial ball fraction, within 1 ball diameter of z = 0 / 0.6 m | peak 0.14 | peak 0.21 (= whole slice) |
+  | Mean speed over 0.15 s, balls / rocks (m/s) | 3.66 / 4.16 | 3.65 / 4.11 |
+  | Granular temperature, median 0.3 m cell (m^2/s^2) | 0.077 | 0.082 (+5 %) |
+
+  Lacey, the whole-slice radial profile and ball speed (the quantities the
+  surrogate is judged on, [18](18_acceptance_criteria.md)) are **not
+  affected** by the end walls: the rock layer at the walls and the ball
+  enrichment of the centre cancel over the slice, and each 0.3 m Lacey
+  cell spans both. Only the centre / near-wall split (V19) differs, and in
+  the periodic slice both layers equal the whole slice, so that split
+  measures the end-wall artefact alone. Rock speed -1 %, granular
+  temperature +5 %: small. Velocities of the periodic run use the nearest
+  periodic image in z (0 of the 19 x 20,707 particle pairs ambiguous).
 - **Cost:** 5.6 h wall for 34.7 s simulated (10 threads), against 4.8 h
   for the baseline: 1.17x (the smoke test's 1.4x was early-transient).
 - **Status:** a test result; the method is unchanged. A periodic slice
@@ -375,7 +397,8 @@ reported separately because it has no counterpart in the real mill."
   segregation.
 - **Test options (2026-12-08):** periodic test 1 done 2026-12-09 (Analysis,
   "Test options": toe / shoulder / power within ~2 deg / 2 %, end-wall
-  axial layering and the centre's ball enrichment removed); a deeper-slice
+  axial layering and the centre's ball enrichment removed; Lacey,
+  whole-slice radial profile and speeds unchanged); a deeper-slice
   test not yet run. Results go here and in
   [16](16_validation_checks.md); neither option replaces the method
   without a separate decision.

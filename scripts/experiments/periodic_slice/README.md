@@ -29,12 +29,24 @@ particle count, boundary checks) and `periodic_section.png`
 (cross-sections and a side view of the belly), plus `summary.json`. It
 also works while the run is going.
 
+`metrics.py` applies the production metrics (Lacey, radial ball fraction
+per layer, speed and granular temperature over one RNNSR step) to the
+record frames of the test and the baselines, read-only, and draws
+`periodic_metrics.png` plus `metrics_summary.json`. For the periodic run
+the velocity pairs use the nearest periodic image in z.
+
 ## Commands (repo root)
 
 ```bash
 # run (about 7 h with 10 threads)
 yadedaily -n -x -j 10 scripts/experiments/periodic_slice/run_periodic.py \
     --baseline data/raw/yade_runs/sens_baseline --out data/interim/periodic_slice/test1
+
+# production metrics (after the run)
+PYTHONPATH=. .venv/bin/python scripts/experiments/periodic_slice/metrics.py \
+    data/interim/periodic_slice/test1 reports/figures/periodic_slice \
+    data/raw/yade_runs/sens_baseline data/raw/yade_runs/sens_baseline_s1 \
+    data/raw/yade_runs/sens_baseline_s2
 
 # compare and plot (any time)
 PYTHONPATH=. .venv/bin/python scripts/experiments/periodic_slice/compare.py \
