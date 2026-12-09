@@ -54,6 +54,10 @@ written to the run manifest so each dataset can be defended individually.
   (rolling resistance), V15 (plant power), V17 (determinism). Their results
   go in the thesis as evidence that the modelling choices do not drive the
   conclusions.
+- Test options (2026-12-08, not part of the method): a slice periodic along
+  the axis and a deeper slice, compared with the end-wall baseline like
+  V11 (toe, shoulder, power, axial profile). Setup and status in
+  [10](10_mill_geometry.md), "Test options".
 - Replicate scatter (V12) is the yardstick for "within the scatter" in
   V8-V11e.
 - **Results at the calibrated point (2026-11-08,

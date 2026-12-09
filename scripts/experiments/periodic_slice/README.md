@@ -1,0 +1,47 @@
+# Periodic-slice test (TEST ONLY)
+
+A temporary test of a slice periodic along the mill axis. It is **not part
+of the pipeline or the production setup**: nothing in `pm_dem_sm/` or
+`configs/` is changed, and the production code is only imported. Rationale
+and status: `docs/scientific_rationale/10_mill_geometry.md`, "Test options:
+deeper slice, periodic slice".
+
+## What it does
+
+`run_periodic.py` (run with YADE) loads the settled bed of an end-wall
+baseline run (its `settle` checkpoint), builds the same mill in a periodic
+cell (0.6 m in z, shell diameter + 2 m in x and y), with the liner cut
+into 4 pieces of 0.15 m along z and no end walls, and runs the baseline's
+spin-up and record durations. It writes, in mill coordinates (axis at the
+origin, 0 <= z < depth):
+
+| File | Content |
+|---|---|
+| `manifest.json` | cell, liner, YADE version, durations, stage times |
+| `mill_log.csv` | every 0.05 s: power (torque about the axis), kinetic energy, particles that crossed z = 0 / depth, particles through the liner, facet centres outside the cell |
+| `frames/` | record frames in the production format (converted to parquet by `compare.py`) |
+| `settled_bed.csv` | the starting bed |
+| `checkpoints/` | end of spin-up and of record |
+
+`compare.py` compares it with the baseline seeds and draws
+`periodic_overview.png` (power, toe, shoulder, axial ball fraction and
+particle count, boundary checks) and `periodic_section.png`
+(cross-sections and a side view of the belly), plus `summary.json`. It
+also works while the run is going.
+
+## Commands (repo root)
+
+```bash
+# run (about 7 h with 10 threads)
+yadedaily -n -x -j 10 scripts/experiments/periodic_slice/run_periodic.py \
+    --baseline data/raw/yade_runs/sens_baseline --out data/interim/periodic_slice/test1
+
+# compare and plot (any time)
+PYTHONPATH=. .venv/bin/python scripts/experiments/periodic_slice/compare.py \
+    data/interim/periodic_slice/test1 reports/figures/periodic_slice \
+    data/raw/yade_runs/sens_baseline data/raw/yade_runs/sens_baseline_s1 \
+    data/raw/yade_runs/sens_baseline_s2
+```
+
+Removing the test: delete this folder, `data/interim/periodic_slice/` and
+`reports/figures/periodic_slice/`.

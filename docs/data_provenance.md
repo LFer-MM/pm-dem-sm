@@ -222,6 +222,13 @@ method; each has its own manifest):
 | `reports/surrogate/matrix/*.json` | 2026-12-08 | `76c8845` | one row per case for each matrix / pooled configuration (verdict, Lacey error, speeds, granular temperature, toe / shoulder, corrections) |
 | `reports/figures/pilots_*`, `four_cases_*`, `pooled_s2_*`, `pooled_s3_*`, `matrix_stride_cell.png` | 2026-12-07 / 08 | scripts in `scripts/figures/` | figures of topic 19 |
 
+## Test options (not part of the method)
+
+| Item | Made | Code | Content |
+|---|---|---|---|
+| `data/interim/periodic_slice/test1/` | from 2026-12-08 | `scripts/experiments/periodic_slice/` (branch `periodic-slice-test`) | periodic-slice test 1: `sens_baseline`'s settled bed in a cell periodic along z, liner in 4 pieces, no end walls; its spin-up and record durations (topic 10, "Test options"); log, frames, checkpoints; `test1.log` beside it |
+| `reports/figures/periodic_slice/` | 2026-12-08 | `compare.py` | `periodic_overview.png`, `periodic_section.png`, `summary.json` against the three baseline seeds |
+
 ## Rules this file keeps
 
 - A folder made with an older parameter set is never overwritten; launchers

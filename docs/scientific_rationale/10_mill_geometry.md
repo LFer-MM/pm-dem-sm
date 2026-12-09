@@ -30,6 +30,10 @@ Decided 2026-10-22.
 - **End walls frictionless** (baseline). The liner-friction case is a
   one-off sensitivity check (V11), compared on toe, shoulder, power **and
   segregation**. Periodic axial boundaries are not used.
+- **Test options (2026-12-08), not adopted:** a deeper slice and a slice
+  periodic along the mill axis are kept as options **for tests only**, to
+  measure how much the 0.6 m slice and its end walls affect the results.
+  The method above is unchanged (Analysis, "Test options").
 - Every diameter-based quantity uses SAG_A's diameter inside liners,
   10.7128 m (critical speed 13.01 rpm). The Lacey cell is 0.3 m, not
   0.04 D ([14](14_dataset_runs_and_recording.md)).
@@ -160,6 +164,69 @@ this simplification does not affect any model input.
 - Owen & Cleary do not state their slice boundary treatment in this paper;
   no source in the library documents periodic slice ends, so the choice is
   not presented as literature practice.
+- **Revisited 2026-12-08 as a test option** (next section): the earlier
+  leak matches what YADE documents for bodies longer than the periodic
+  cell, and a liner cut into short pieces along the axis avoids it. This
+  does not change the method; it makes a periodic test possible.
+
+### Test options: deeper slice, periodic slice (2026-12-08)
+
+Both are **for tests only**. Neither replaces the 0.6 m slice with
+frictionless end walls; adopting one would be a separate decision, taken
+on the test results.
+
+**What each would change.** Contact and material parameters (topics
+01-04, 07-09) and the checks V9, V10, V11b-e do not depend on the slice
+and carry over. The friction calibration (mu_p 0.3, mu_w 0.5, mu_r 0.16)
+is expected to carry over, because the end walls are frictionless, but
+that has to be confirmed by one run at the calibrated point (3 seeds,
+toe, shoulder and power per metre against the end-wall yardstick 240.0 /
+37.2 +- 0.2 deg / 1,108 kW). If either option were adopted, the following
+would be redone: particle counts (deeper slice only: they scale with depth
+to keep J), initial conditions, the 10 production runs, processed data,
+bands and all surrogate work; V11 and V15 rechecked (V15 uses L / depth).
+
+| Option | How | Cost | Open questions |
+|---|---|---|---|
+| Deeper slice | `mill.depth_m` 0.9 or 1.2 m (multiples of the 0.3 m Lacey cell), counts scaled, frictionless end walls kept | ~2x particles, DEM time and disk per depth doubling (10 production runs ~36 GB at 1.2 m; the system disk has ~9 GB free) | The SR cell through the full depth (topic 19, M4) may need two or more cells in z |
+| Periodic along the axis | `O.periodic`, cell 0.6 m in z and wider than the mill in x, y; no end walls; liner cut into pieces along z | ~1.4x DEM time per simulated second (smoke test), same particles and disk | Must be shown to hold particles (no leak through the liner) and to keep the calibrated toe / shoulder / power |
+
+**What YADE says about periodic cells** (yadedaily 20260115 docstrings
+and shipped examples; Launchpad question 702751, 2022):
+
+- Periodicity is always 3-D ("if you enable periodicity, it is applied in
+  3 direction, no matter what", J. Stransky); a cell much wider than the
+  mill makes x and y periodic in name only.
+- `InsertionSortCollider.allowBiggerThanPeriod`: "tests on bodies sizes
+  will be disabled ... useful when the periodic problem include e.g. a
+  floor modelized with wall/box/facet ... The result is undefined if one
+  large body moves out of the (0,0,0) period." The shipped example
+  `examples/PeriodicBoundaries/periodicSandPile.py` (B. Chareyre, 2012)
+  uses a fixed floor 1,000 times longer than the cell; the Launchpad drum
+  leaked until it was made longer than the cell. Every shipped example uses
+  a fixed body; none rotates.
+- Positions stay unwrapped (`State.pos`; each contact carries a
+  `cellDist` shift); `O.cell.wrap()` returns the position in the cell.
+
+**The test's liner.** A liner extruded beyond the cell (the Launchpad
+workaround) puts facet centres outside the (0,0,0) period, because YADE
+places a facet at its incircle centre: "undefined" per the docstring.
+The test instead cuts the liner into 4 pieces of 0.15 m along z, exactly
+spanning the cell. Each facet is then much smaller than the cell, so the
+collider gives it periodic images like any small body and
+`allowBiggerThanPeriod` stays off (the collider keeps its size checks).
+The mill is moved to the cell centre, since every body must stay in the
+(0,0,0) period; outputs are written back in mill coordinates.
+
+**Test 1 (running from 2026-12-08):** the sensitivity baseline
+(`sens_baseline`, calibrated point, seed 0) from its own settled bed, with
+its spin-up (15.8 s) and record (18.9 s, 3 revolutions); compared with the
+three baseline seeds on drive power, bulk toe / shoulder (production rule),
+the axial profile of balls and particles, and the boundary checks
+(particles crossing z, particles through the liner, facet centres outside
+the cell). Smoke test (0.3 s): 589 particles crossed the z boundary, none
+went through the liner. Scripts, outputs and figures:
+`scripts/experiments/periodic_slice/README.md`.
 
 ### Diameter
 
@@ -270,6 +337,10 @@ reported separately because it has no counterpart in the real mill."
 - V11 end-wall check ([16](16_validation_checks.md)): frictionless vs liner
   friction, 3 revolutions each; compare toe, shoulder, power and
   segregation.
+- **Test options (2026-12-08):** periodic test 1 running (Analysis, "Test
+  options"); a deeper-slice test not yet run. Results go here and in
+  [16](16_validation_checks.md); neither option replaces the method
+  without a separate decision.
 
 ## Pending code changes
 
