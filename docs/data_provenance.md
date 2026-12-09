@@ -11,7 +11,10 @@ still current. Times are local (2026-11). Code: the commit noted, or the
 git). On the machine that ran them both are symlinks to a 1 TB USB SSD
 (`/mnt/pher/pm-dem-sm/data`, `.../models`; ext4, mounted at boot), so every
 path in this file and in the run manifests (`/home/pher/MCD/pm-dem-sm/data/...`)
-still resolves. `data/` was moved 2026-12-09 (20.3 GB, checksum-verified). The
+still resolves. `data/` (20.3 GB) and `models/` (3.2 MB) were moved 2026-12-09,
+both checksum-verified. The surrogate configs (`configs/surrogate/`) store
+every path relative to the repository (they held a worktree's absolute path in
+three unused default fields until then). The
 legacy model `models/rnn_gru_sic_model/` (TensorFlow SavedModel from the
 notebook pipeline, 2026-06-29, pre-calibration, no metadata so not loadable by
 the phase 7 prediction) and `models/.gitkeep` were removed from git the same day.

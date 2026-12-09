@@ -74,6 +74,25 @@ def test_written_configs_load_back(root, tmp_path):
     assert loaded == configs["case4_sr2"]
 
 
+def test_written_configs_hold_no_absolute_paths(root, tmp_path):
+    configs = cases.case_configs(root=root, processed_dir="processed", prefix="t")
+    cases.write_case_configs(configs, tmp_path / "surrogate")
+
+    def strings(value):
+        if isinstance(value, dict):
+            for v in value.values():
+                yield from strings(v)
+        elif isinstance(value, list):
+            for v in value:
+                yield from strings(v)
+        elif isinstance(value, str):
+            yield value
+
+    for path in (tmp_path / "surrogate").glob("*.json"):
+        absolute = [s for s in strings(json.loads(path.read_text())) if s.startswith("/")]
+        assert not absolute, f"{path.name}: {absolute}"
+
+
 def test_runner_trains_predicts_and_evaluates(root, tmp_path, monkeypatch):
     monkeypatch.setattr(rnn_training.RNNModel, "build", lambda *a, **k: RNNModel(_StubNetwork()))
     monkeypatch.setattr(

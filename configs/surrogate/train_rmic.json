@@ -1,5 +1,5 @@
 {
-  "data_dir": "/home/pher/MCD/pm-dem-sm/.claude/worktrees/data-processing-rationale/data/processed/sic_dataset_20s_dt0p0001_parquet",
+  "data_dir": "data/processed/sic_dataset_20s_dt0p0001_parquet",
   "frame_glob": "frame_*.parquet",
   "feature_cols": [
     "x",
@@ -36,7 +36,7 @@
     "predict_until_end": true,
     "max_steps": 200,
     "predict_batch_size": 2048,
-    "pred_out_dir": "/home/pher/MCD/pm-dem-sm/.claude/worktrees/data-processing-rationale/data/interim/rnn_predictions"
+    "pred_out_dir": "data/interim/rnn_predictions"
   },
   "metrics": {
     "cell_size": 0.3,
@@ -83,7 +83,7 @@
       "data/raw/yade_runs/sag_a_dataset_sic_s3",
       "data/raw/yade_runs/sag_a_dataset_sic_s4"
     ],
-    "processed_dir": "/home/pher/MCD/pm-dem-sm/.claude/worktrees/data-processing-rationale/data/processed",
+    "processed_dir": "data/processed",
     "name_prefix": "sag_a",
     "window_start_s": 6.0,
     "train_frames": 20,
