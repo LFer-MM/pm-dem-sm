@@ -203,10 +203,9 @@ docs/diagrams/*.delivery-pending.json
 docs/diagrams/*.browser-check.json
 .archify/
 
-# Trained surrogate models (topic 19): reproducible from configs/surrogate/
-/models/*
-!/models/.gitkeep
-!/models/rnn_gru_sic_model/
+# Trained surrogate models (topic 19): reproducible from configs/surrogate/; local only
+# (no trailing slash, so it also matches models/ when it is a symlink to external storage)
+/models
 
 # Claude Code worktrees
 .claude/worktrees/

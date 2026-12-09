@@ -7,6 +7,15 @@ to the key moments of the calibration), what it was for, and whether it is
 still current. Times are local (2026-11). Code: the commit noted, or the
 `main` of that day. Reasons and results are in `docs/scientific_rationale/`.
 
+**Storage (2026-12-09).** `data/` and `models/` are local only (neither is in
+git). On the machine that ran them both are symlinks to a 1 TB USB SSD
+(`/mnt/pher/pm-dem-sm/data`, `.../models`; ext4, mounted at boot), so every
+path in this file and in the run manifests (`/home/pher/MCD/pm-dem-sm/data/...`)
+still resolves. `data/` was moved 2026-12-09 (20.3 GB, checksum-verified). The
+legacy model `models/rnn_gru_sic_model/` (TensorFlow SavedModel from the
+notebook pipeline, 2026-06-29, pre-calibration, no metadata so not loadable by
+the phase 7 prediction) and `models/.gitkeep` were removed from git the same day.
+
 ## Parameter sets
 
 | Set | mu_p | mu_w | mu_r | Rocks + balls | Status |
