@@ -218,7 +218,7 @@ collider gives it periodic images like any small body and
 The mill is moved to the cell centre, since every body must stay in the
 (0,0,0) period; outputs are written back in mill coordinates.
 
-**Test 1 (running from 2026-12-08):** the sensitivity baseline
+**Test 1 (2026-12-08 / 09, done):** the sensitivity baseline
 (`sens_baseline`, calibrated point, seed 0) from its own settled bed, with
 its spin-up (15.8 s) and record (18.9 s, 3 revolutions); compared with the
 three baseline seeds on drive power, bulk toe / shoulder (production rule),
@@ -227,6 +227,42 @@ the axial profile of balls and particles, and the boundary checks
 the cell). Smoke test (0.3 s): 589 particles crossed the z boundary, none
 went through the liner. Scripts, outputs and figures:
 `scripts/experiments/periodic_slice/README.md`.
+
+**Test 1 results** (`reports/figures/periodic_slice/`, record stage, 3
+revolutions; end walls = mean +- sd of the 3 baseline seeds):
+
+| Quantity | End walls | Periodic in z | Difference |
+|---|---|---|---|
+| Bulk toe (deg) | 240.0 +- 0.2 | 242.2 | +2.2 |
+| Bulk shoulder (deg) | 37.4 +- 0.4 | 35.5 | -1.9 |
+| Drive power (kW) | 1,111 +- 7 | 1,129 | +1.6 % |
+| Particles in the outer 0.05 m layers / centre layers | ~3,100 / ~1,400 | ~1,750 / ~1,720 | wall layering gone |
+| Ball fraction in the centre layers | 0.22-0.27 | 0.16-0.17 | the slice average (0.166) everywhere |
+| Ball fraction in the outer 0.05 m layers | 0 | 0.16 | -- |
+
+- **Boundary works:** 20,109 of the 20,707 particles crossed z = 0 / 0.6 m
+  at least once in 5.5 revolutions; **0 went through the liner** and no
+  facet centre left the cell at any logged step (every 0.05 s). The
+  smoke-test checkpoint shows contacts acting across the boundary
+  (sphere-sphere and liner-sphere, cell shifts +-1).
+- **Charge shape and power: small effect.** Toe +2.2, shoulder -1.9 deg,
+  power +1.6 %: outside the replicate scatter, of the size of V11c / V11e
+  (~2 deg) and far below the frictional end walls of V11 (+28.6 deg
+  shoulder). The frictionless end walls do not drive the calibration.
+- **Axial composition: large effect.** The end walls pack a layer of
+  rocks against each wall (twice the particle count of a centre layer, no
+  balls: a 70 mm ball cannot sit within 0.05 m of the wall) and push the
+  balls inward, so the slice centre holds ~45 % more balls than the charge
+  as a whole (0.24 against 0.166). In the periodic slice the profile is
+  flat and every layer holds the slice average. This is the V19 artefact
+  ([16](16_validation_checks.md)), now measured against a slice without
+  it; it bears on segregation metrics (Lacey, radial profile) more than on
+  toe / shoulder.
+- **Cost:** 5.6 h wall for 34.7 s simulated (10 threads), against 4.8 h
+  for the baseline: 1.17x (the smoke test's 1.4x was early-transient).
+- **Status:** a test result; the method is unchanged. A periodic slice
+  for the production runs would be a separate decision (it would redo the
+  ICs, production runs and everything after them).
 
 ### Diameter
 
@@ -337,8 +373,10 @@ reported separately because it has no counterpart in the real mill."
 - V11 end-wall check ([16](16_validation_checks.md)): frictionless vs liner
   friction, 3 revolutions each; compare toe, shoulder, power and
   segregation.
-- **Test options (2026-12-08):** periodic test 1 running (Analysis, "Test
-  options"); a deeper-slice test not yet run. Results go here and in
+- **Test options (2026-12-08):** periodic test 1 done 2026-12-09 (Analysis,
+  "Test options": toe / shoulder / power within ~2 deg / 2 %, end-wall
+  axial layering and the centre's ball enrichment removed); a deeper-slice
+  test not yet run. Results go here and in
   [16](16_validation_checks.md); neither option replaces the method
   without a separate decision.
 
