@@ -82,14 +82,16 @@ def case_configs(
             "name": found[0].name.split("_train_")[1],
         }
 
-    base = ExperimentConfig(
-        do_simulate=False,
-        do_process=False,
-        do_train=False,
-        do_predict=False,
-        do_metrics=False,
-        do_visualization=False,
-        frames_in=15,
+    base = _repo_relative(
+        ExperimentConfig(
+            do_simulate=False,
+            do_process=False,
+            do_train=False,
+            do_predict=False,
+            do_metrics=False,
+            do_visualization=False,
+            frames_in=15,
+        )
     )
     out = {}
     for condition, ds in datasets.items():
@@ -209,6 +211,27 @@ def run_cases(configs: dict, names=None, root=REPO_ROOT, summary_path=None) -> l
 
 
 # --- Private helper functions ------------------------------------------------
+
+
+def _repo_relative(config: ExperimentConfig) -> ExperimentConfig:
+    """``config`` with every absolute default path under the repository stored relative to it.
+
+    The package's default paths (``data/...``, ``models/...``) are absolute,
+    from wherever the code runs (a worktree, a clone); written out as they
+    are, the case records would only work on that checkout.
+    """
+    prefix = str(REPO_ROOT) + "/"
+
+    def walk(value):
+        if isinstance(value, dict):
+            return {k: walk(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [walk(v) for v in value]
+        if isinstance(value, str) and value.startswith(prefix):
+            return value[len(prefix) :]
+        return value
+
+    return ExperimentConfig.from_dict(walk(config.to_dict()))
 
 
 def _relative(path, root: Path) -> Path:
