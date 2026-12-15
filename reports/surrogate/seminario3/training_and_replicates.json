@@ -1,0 +1,150 @@
+{
+ "s2_c279": {
+  "training": {
+   "rnnsr_rmic_s1": {
+    "epochs": 179,
+    "best_epoch": 159,
+    "mse_train": 0.00011406450357753783,
+    "mse_val": 0.00012549225357361138,
+    "mse_val_first_epoch": 0.0004692216753028333,
+    "rmse_val_cm": 6.000417383481018
+   },
+   "rnnsr_sic_s4": {
+    "epochs": 80,
+    "best_epoch": 60,
+    "mse_train": 0.00010967715206788853,
+    "mse_val": 0.000114627750008367,
+    "mse_val_first_epoch": 0.00048405828420072794,
+    "rmse_val_cm": 5.734794833372591
+   }
+  },
+  "matrix": {
+   "case1": {
+    "passed": {
+     "lacey": true,
+     "radial": true,
+     "speed": false,
+     "granular_temperature": false,
+     "passed": false
+    },
+    "lacey_rel_error": 0.013,
+    "lacey_share_inside": 1.0,
+    "ball_speed_ratio_last": 1.2873254564983887,
+    "granular_t_ratio_last": 2.5627283800243603
+   },
+   "case2": {
+    "passed": {
+     "lacey": false,
+     "radial": false,
+     "speed": false,
+     "granular_temperature": false,
+     "passed": false
+    },
+    "lacey_rel_error": 0.047,
+    "lacey_share_inside": 0.351,
+    "ball_speed_ratio_last": 1.5486751152073732,
+    "granular_t_ratio_last": 1.0826666666666667
+   },
+   "case3": {
+    "passed": {
+     "lacey": false,
+     "radial": false,
+     "speed": false,
+     "granular_temperature": false,
+     "passed": false
+    },
+    "lacey_rel_error": 0.1258,
+    "lacey_share_inside": 0.034,
+    "ball_speed_ratio_last": 0.8112244897959183,
+    "granular_t_ratio_last": 3.0609013398294764
+   },
+   "case4": {
+    "passed": {
+     "lacey": false,
+     "radial": false,
+     "speed": false,
+     "granular_temperature": false,
+     "passed": false
+    },
+    "lacey_rel_error": 0.1229,
+    "lacey_share_inside": 0.004,
+    "ball_speed_ratio_last": 0.4495967741935484,
+    "granular_t_ratio_last": 4.341333333333334
+   }
+  }
+ },
+ "pooled_s2_c279": {
+  "training": {
+   "rnnsr_rmic_s1": {
+    "epochs": 84,
+    "best_epoch": 64,
+    "mse_train": 0.00012049341603415087,
+    "mse_val": 0.00012669067655224353,
+    "mse_val_first_epoch": 0.00023359199985861778,
+    "rmse_val_cm": 6.029000627298855
+   },
+   "rnnsr_sic_s4": {
+    "epochs": 53,
+    "best_epoch": 33,
+    "mse_train": 9.010171197587624e-05,
+    "mse_val": 8.736400923226029e-05,
+    "mse_val_first_epoch": 0.00022111722500994802,
+    "rmse_val_cm": 5.006558318877763
+   }
+  },
+  "matrix": {
+   "case1": {
+    "passed": {
+     "lacey": true,
+     "radial": true,
+     "speed": false,
+     "granular_temperature": false,
+     "passed": false
+    },
+    "lacey_rel_error": 0.0027,
+    "lacey_share_inside": 1.0,
+    "ball_speed_ratio_last": 1.0910311493018259,
+    "granular_t_ratio_last": 2.5261875761266745
+   },
+   "case2": {
+    "passed": {
+     "lacey": false,
+     "radial": false,
+     "speed": false,
+     "granular_temperature": false,
+     "passed": false
+    },
+    "lacey_rel_error": 0.0477,
+    "lacey_share_inside": 0.493,
+    "ball_speed_ratio_last": 1.275057603686636,
+    "granular_t_ratio_last": 1.8373333333333335
+   },
+   "case3": {
+    "passed": {
+     "lacey": false,
+     "radial": false,
+     "speed": false,
+     "granular_temperature": false,
+     "passed": false
+    },
+    "lacey_rel_error": 0.0433,
+    "lacey_share_inside": 0.101,
+    "ball_speed_ratio_last": 1.1718582169709988,
+    "granular_t_ratio_last": 1.76857490864799
+   },
+   "case4": {
+    "passed": {
+     "lacey": false,
+     "radial": false,
+     "speed": false,
+     "granular_temperature": false,
+     "passed": false
+    },
+    "lacey_rel_error": 0.1275,
+    "lacey_share_inside": 0.113,
+    "ball_speed_ratio_last": 1.3744239631336406,
+    "granular_t_ratio_last": 0.6493333333333333
+   }
+  }
+ }
+}

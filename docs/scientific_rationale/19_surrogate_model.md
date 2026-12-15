@@ -14,6 +14,12 @@ variants). No surrogate passes yet and **no experimental setting is
 adopted**: the decisions above stand (Delta t_RNN 0.15 s, SR cell 0.559 m,
 single-run training); pooling is an option for later (fallback), the SR
 noise calibration is parked. Summary in "Where the experiments stand".**
+**Amended 2026-12-14 (author): the working setting is Delta t_RNN 0.10 s
+(stride 2), SR cell 0.279 m in x, y, single-run training (`s2_c279`), the
+setting presented at Seminario 3 (2026-12-10); Kishida's values (0.15 s,
+0.559 m) stay as the reference method. The config defaults are not changed
+yet; the working setting runs from the matrix configurations. Still no
+surrogate passes. See "Working setting and Seminario 3 checks".**
 
 ## Decision
 
@@ -404,8 +410,8 @@ All runs SR seed 0, Table 1 network, early stopping; figures in
 | Early stopping | amendment (M1) | removes the under-training bias (pilot 2) | adopted |
 | Bigger network (GRU 64 / Dense 32) | no | validation loss -2 %, Lacey worse | rejected (pilot 4) |
 | Cell depth (two 0.3 m cells) | yes | no effect | rejected; full-depth cell kept |
-| SR cell 0.419 / 0.279 m in x, y | yes (cell size) | granular temperature down to the DEM's at the last snapshot (0.15 s); speed unchanged; Lacey slightly worse | tested, not adopted |
-| Delta t_RNN 0.10 s (stride 2) | yes (<= 0.04 T) | Lacey of case 1 passes; less drift in the RMIC model; granular temperature up; single-run SIC model slows the charge down | tested, not adopted |
+| SR cell 0.419 / 0.279 m in x, y | yes (cell size) | granular temperature down to the DEM's at the last snapshot (0.15 s); speed unchanged; Lacey slightly worse | tested; 0.279 m is the working setting since 2026-12-14 |
+| Delta t_RNN 0.10 s (stride 2) | yes (<= 0.04 T) | Lacey of case 1 passes; less drift in the RMIC model; granular temperature up; single-run SIC model slows the charge down | tested; working setting since 2026-12-14 |
 | Delta t_RNN 0.05 s (stride 1) | yes | collapse | rejected |
 | Pooled replicates | no (option, fallback) | speed closer (1.09-1.38 x), right charge shape on RMIC, removes the SIC slow-down; best case: 0.10 s pooled case 1 (Lacey 0.3 %, radial pass, speed 1.09 x, granular temperature 2.5 x) | option, not base method |
 | SR noise calibration (option B) | no | -- | parked |
@@ -416,6 +422,93 @@ temperature**; the judged **case 2** (RMIC model -> SIC, 85 s) fails in
 every configuration (Lacey 4.5-24 %, speed 1.28-1.60 x). The cause is a
 systematic drift of the network over many fed-back steps (one-step errors
 of ~7 cm in x, y with <= 1.4 cm bias), not the noise.
+
+## Working setting and Seminario 3 checks (2026-12-14)
+
+**Why the working setting.** Of the settings tested, Delta t_RNN 0.10 s
+(2.3 % of the period T = 4.38 s, within Kishida's <= 4 %) with SR cells of
+0.279 m is the only one in which case 1 passes Lacey and the radial profile
+with a single DEM run. It was the setting shown at Seminario 3, so the
+presentation and this record use the same models. Pooling the five replicates
+is better still on case 1 but needs five short DEM runs per condition, which
+takes most of the computing gain away (below); it stays an option.
+
+Checks made for the presentation, with the scripts in
+`scripts/experiments/seminario3/` (read-only on the matrix models; summaries
+in `reports/surrogate/seminario3/`).
+
+**Single run vs five pooled replicates** (matrix rows, SR seed 0; speed and
+granular temperature as model / DEM at the last snapshot;
+`training_and_replicates.json`):
+
+| Case | Single run: Lacey error, share inside | speed | granular T | Pooled: Lacey error, share inside | speed | granular T |
+|---|---|---|---|---|---|---|
+| 1 (RMIC -> RMIC, 20 s) | 1.3 %, 100 % (pass; radial pass) | 1.29 x | 2.56 x | 0.3 %, 100 % (pass; radial pass) | 1.09 x | 2.53 x |
+| 2 (RMIC -> SIC, 85 s) | 4.7 %, 35 % | 1.55 x | 1.08 x | 4.8 %, 49 % | 1.28 x | 1.84 x |
+| 3 (SIC -> RMIC, 20 s) | 12.6 %, 3 % | 0.81 x | 3.06 x | 4.3 %, 10 % | 1.17 x | 1.77 x |
+| 4 (SIC -> SIC, 85 s) | 12.3 %, 0 % | 0.45 x | 4.34 x | 12.8 %, 11 % | 1.37 x | 0.65 x |
+
+**One-step training loss** (MSE on positions scaled by the mill radius, at
+the best epoch; RMSE converted to metres):
+
+| Model | Epochs (best) | MSE train | MSE validation | RMSE validation |
+|---|---|---|---|---|
+| single run, RMIC | 179 (159) | 1.14e-4 | 1.25e-4 | 6.0 cm |
+| single run, SIC | 80 (60) | 1.10e-4 | 1.15e-4 | 5.7 cm |
+| pooled, RMIC | 84 (64) | 1.20e-4 | 1.27e-4 | 6.0 cm |
+| pooled, SIC | 53 (33) | 0.90e-4 | 0.87e-4 | 5.0 cm |
+
+No overfitting (validation within 10 % of training; validation loss a
+quarter to a half of the first epoch's). The four models have nearly the same
+one-step error while their long forecasts differ widely (1.09-1.55 x in
+ball speed on cases 1-2): **the one-step loss does not predict the
+fed-back behaviour**, which supports the drift diagnosis above. The ~6 cm
+averages x, y, z; in x, y alone it is the ~7 cm quoted above (about 20 % of
+a ball's advance per step at ~3.7 m/s, and about one rock diameter).
+
+**Computing speed with the prediction on 10 threads**
+(`computing_speed_10_threads.json`). The matrix timed the surrogate on the
+24 host threads and the DEM on 10; re-running the predictions of the
+single-run model on 10 threads gives identical frames (max difference 0.0 m)
+and:
+
+| Case | DEM, predicted span | Prediction, 10 threads | Prediction only | All steps (short DEM + training + prediction) |
+|---|---|---|---|---|
+| 1 (20 s) | 5,976 s | 19.3-20.1 s (two runs) | 298-310 x | 2.3 x |
+| 2 (85 s, DEM time estimated from its rate) | 41,125 s | 125.7-132.4 s (two runs) | 311-327 x | 9.7 x |
+
+On 10 threads the prediction is ~1.6 times faster than on 24 (31.3 s and
+206 s). The full-process ratio is dominated by the short DEM run (the
+first 8 s), so it grows with the horizon. With five pooled replicates the
+short DEM is five runs, and the full process falls to about 0.5 x (20 s)
+and 2 x (85 s).
+
+**Why the forecast of the segregated target starts low** (cases 2 and 4;
+`startup_s2_c279.json`, `startup_pooled_s2_c279.json`). On
+`sag_a_dataset_sic_s4` the DEM's Lacey is 0.861 at 8.0 s and 0.854 at 8.1 s;
+the seed converted with Eq. 1 keeps 0.854, so the conversion is not the
+cause. The first predicted step drops it to 0.76-0.79 with every model,
+**with or without SR** (single run: 0.780 / 0.785 without SR, 0.775 / 0.771
+with), so the noise is not the cause either. Replacing the predicted x, y by
+the DEM's restores 0.853-0.856, replacing z leaves 0.76-0.78: **the drop
+comes from the first in-plane step of the network.** The first-step
+displacement against the DEM depends on the radial zone in the same way on
+both targets (inner zone, r < 3.5 m: +24 to +56 cm in x, y; outer zone,
+5.0-5.5 m: -23 to -26 cm in y; these
+errors are against the raw DEM positions, so they include the Eq. 1 offset
+v Delta t, not only the network error). On the mixed target every zone
+holds ~15 % balls and the zone pattern does not change Lacey (1.010 ->
+1.009). On the segregated target the zones hold 4 % to 53 % balls, so the
+same pattern moves the two species differently (mean x, y error: balls
+-13 / -12 cm, rock +20 / +26 cm for the single-run RMIC model) and mixes
+the charge in one step. The drift diagnosis and this one agree: the error
+is systematic and depends on where the particle is, which a model trained
+on the one-step MSE does not penalise.
+
+**Lacey above 1** (`lacey_uncapped_rmic.json`). Without the cap at 1
+(C17-9), the five RMIC replicates stay between 0.991 and 1.015 over all 400
+frames: a well-mixed charge sits around 1 within sampling noise, so the cap
+does not hide a trend.
 
 ## Open items / validation
 

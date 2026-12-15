@@ -1,0 +1,24 @@
+{
+ "case1": {
+  "dem_predicted_span_s": 5976.378338773758,
+  "dem_full_run_s": 9979.164005537217,
+  "dem_estimated": false,
+  "predict_s_24_threads": 31.300698534119874,
+  "predict_s_10_threads": 20.058338739036117,
+  "all_steps_s_10_threads": 4289.778024321622,
+  "speed_prediction_only_10": 297.94981611029203,
+  "speed_all_steps_10": 2.3262658228371396,
+  "max_position_diff_vs_saved_m": 0.0
+ },
+ "case2": {
+  "dem_predicted_span_s": 41125.03415642794,
+  "dem_full_run_s": 45402.15687818509,
+  "dem_estimated": true,
+  "predict_s_24_threads": 206.2539531472139,
+  "predict_s_10_threads": 132.3717397400178,
+  "all_steps_s_10_threads": 4676.428480316302,
+  "speed_prediction_only_10": 310.67835353073684,
+  "speed_all_steps_10": 9.708724739251053,
+  "max_position_diff_vs_saved_m": 0.0
+ }
+}
