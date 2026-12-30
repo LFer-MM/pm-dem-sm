@@ -20,7 +20,7 @@ argument, joining plant data and literature, is in the Analysis
 
 **Calibration target** (decided 2026-11-02, from the operational-data
 analysis: SAG_A's first ~2 months after a reline, steady running data;
-analysis and results in Zotero `bppm_dem_sm/data/operational_data`).
+analysis and results in Zotero `pm_dem_sm/data/operational_data`).
 SAG_A's operating point = medians of its steady running data: **9.5 rpm
 (73.0 % of critical), Jb 18.8 %, Jc 27.6 %**. Targets = toe / shoulder in
 the window +-0.2 rpm, +-1.5 % Jc, +-0.5 % Jb around it (239 h):
@@ -533,7 +533,7 @@ independent check (deviation reported in %)."
 
 Plant data (author):
 - **Time series: received 2026-11-02** -- one parquet file per mill in
-  Zotero `bppm_dem_sm/data/operational_data/data`, each covering that
+  Zotero `pm_dem_sm/data/operational_data/data`, each covering that
   mill's first ~2 months after a reline (new liners, 2025-2026 campaigns),
   10 s samples. Analysed with `operational_data_analysis.py` / `.ipynb`
   (Zotero `.../operational_data/analysis`); results (Markdown, CSV, plots)

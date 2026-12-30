@@ -17,8 +17,8 @@ acceptance criteria follow). Each topic file has the same structure:
 All page locations below were checked by text search in the PDFs stored in
 Zotero (`/home/pher/Zotero/storage/<key>/`). "PDF p" is the page index of the
 file; "j." is the printed journal page. Slide numbers refer to
-`avances_tt.pptx` (Zotero item `YM2798IJ` "presentacion_seguimiento",
-file `J8ID6KEP`, collection `bppm_dem_sm/unison`) in presentation order (slide *N* is the
+`avances_tt.pptx` (Zotero standalone file
+`J8ID6KEP`, collection `pm_dem_sm/unison/seguimiento_avances`) in presentation order (slide *N* is the
 *N*-th slide; verified against `ppt/presentation.xml`).
 
 ## Plant data: one reference mill, four supporting mills
@@ -30,7 +30,7 @@ its name. These docs, not the PPT, are the source of truth.
 
 Operational data from five SAG mills (SAG_A-E; each mill's first ~2 months
 after a reline, new liners, 2025-2026 campaigns; analysis in Zotero
-`bppm_dem_sm/data/operational_data`, decided 2026-11-02) is used in one
+`pm_dem_sm/data/operational_data`, decided 2026-11-02) is used in one
 specific way throughout these documents:
 
 - **SAG_A is the reference.** Its operating point (median of steady running
@@ -127,8 +127,8 @@ topics' open items.
 
 | # | Item | Details | Used in |
 |---|---|---|---|
-| A1 | Plant time series, SAG_A-E | **Received and analysed 2026-11-02** (Zotero `bppm_dem_sm/data/operational_data`: data, analysis `.py` / `.ipynb`, results). Plant angles in this convention (0 deg at 3 o'clock, CCW) and Jb / Jc on Morrell's basis (cylinder inside liners, lifters not subtracted), both confirmed by the author 2026-11-03. **Complete** | [15](15_calibration_targets.md) claims 1-2, V15 |
-| A2 | Mill design data, SAG_A-E | **Complete for the model** (`mill_dimensions.csv`, Zotero `bppm_dem_sm/data/mill_dimensions`; plates flat 130 mm; lifters 395 mm from the shell, base 523 mm, vertical through the plate then 35 deg faces, top 152 mm; belly length 5,244 mm, used only by V15). SAG_B-E complete | [10](10_mill_geometry.md), [15](15_calibration_targets.md) |
+| A1 | Plant time series, SAG_A-E | **Received and analysed 2026-11-02** (Zotero `pm_dem_sm/data/operational_data`: data, analysis `.py` / `.ipynb`, results). Plant angles in this convention (0 deg at 3 o'clock, CCW) and Jb / Jc on Morrell's basis (cylinder inside liners, lifters not subtracted), both confirmed by the author 2026-11-03. **Complete** | [15](15_calibration_targets.md) claims 1-2, V15 |
+| A2 | Mill design data, SAG_A-E | **Complete for the model** (`mill_dimensions.csv`, Zotero `pm_dem_sm/data/mill_dimensions`; plates flat 130 mm; lifters 395 mm from the shell, base 523 mm, vertical through the plate then 35 deg faces, top 152 mm; belly length 5,244 mm, used only by V15). SAG_B-E complete | [10](10_mill_geometry.md), [15](15_calibration_targets.md) |
 | A3 | Plant Maleki-model inputs | **Resolved 2026-11-01:** the plant's toe / shoulder (Maleki) and Jb / Jc models start each campaign with the new-liner profiles (the design CSV) and update them for wear ~3 times per ~6-month campaign, so the first ~2 months match the simulated geometry | [15](15_calibration_targets.md) claims 2-3 |
 | A4 | Mill generator code | **Received 2026-11-02** (`create_stl.py`); reviewed, issues and the parametric-generator plan recorded in [10](10_mill_geometry.md) for the implementation phase (C10-4) | [10](10_mill_geometry.md) C10-4 |
 | A5 | Zotero additions | **Done 2026-11-04**: all 14 items added and verified; see "References added on 2026-11-04" | registry below |
@@ -141,13 +141,13 @@ plant angle of repose ([06](06_rolling_resistance.md)).
 
 Bibliographic data below is taken from the Zotero records (checked against
 the Zotero database on 2026-10-19; item and file keys re-checked after the
-library was reorganised, 2026-10-26: all present). Library collections:
-`bppm_dem_sm/core` (Kishida 2025, with its supplementary PDF and video),
-`bppm_dem_sm/dem` (all other cited papers, books and the YADE docs),
-`bppm_dem_sm/unison` (the PPT and the university guidelines),
-`bppm_dem_sm/data` (`mill_dimensions`; `operational_data/{data, analysis,
+library was reorganised, 2026-10-26: all present; collection renamed `bppm_dem_sm` → `pm_dem_sm` and `unison` split into subcollections, 2026-12-30). Library collections:
+`pm_dem_sm/core` (Kishida 2025, with its supplementary PDF and video),
+`pm_dem_sm/dem` (all other cited papers, books and the YADE docs),
+`pm_dem_sm/unison` (subcollections: `seguimiento_avances` the PPT, `formatos_lineamientos` the university guidelines, `seminario` the seminar decks),
+`pm_dem_sm/data` (`mill_dimensions`; `operational_data/{data, analysis,
 results}` -- plant data, kept out of the public repository). New items from "Pending Zotero additions" go
-into `bppm_dem_sm/dem`. "Item" is the Zotero item key, "File" the
+into `pm_dem_sm/dem`. "Item" is the Zotero item key, "File" the
 storage folder of the PDF actually read. Page references in these documents
 are to that PDF ("PDF p") and, where the PDF is the published version, to
 the printed page ("j.").
@@ -172,7 +172,7 @@ the printed page ("j.").
 | **Nan et al. 2022** | W. Nan, W.P. Goh, M.T. Rahman, *Elasto-plastic and adhesive contact: an improved linear model and its application*, Powder Technol. 407 (2022) 117634 | 10.1016/j.powtec.2022.117634 | `M78ZRT88` / `MEHLVFKI` | The PDF is the **author manuscript** (49 pages, same text as arXiv:2202.09520): page numbers are manuscript pages |
 | **McLaskey & Glaser 2010** | G.C. McLaskey, S.D. Glaser, *Hertzian impact: Experimental study of the force pulse and resulting stress waves*, J. Acoust. Soc. Am. 128(3) (2010) 1087-1096 | 10.1121/1.3466847 | `J45IS7SQ` / `PWTRWT5T` | j. = PDF p + 1086 |
 | **YADE docs 2021** | V. Smilauer et al. (28 authors), *Yade documentation*, 3rd ed., cited as 2021 as the project requests ("Šmilauer V. et al. (2021) Yade Documentation 3rd ed. ... DOI:10.5281/zenodo.5705394", title page). The edition and its DOI date from 2021; the PDF is rebuilt from the current source -- the copy used is the build "based on Yade version 2026-10-16.git-a198ad4, October 18, 2026" (title page), downloaded from yade-dem.org. Page numbers in these docs refer to **this build** (the 2021 Zenodo PDF is paginated differently). The software actually run is the older `yadedaily` 20260115 build (commit `7c8d01e`); version-sensitive statements were checked against its docstrings and source. The edition's text changes with the code: e.g. the restitution -> damping mapping quoted in [07](07_restitution.md) (Thornton 2013, "en used for es") is not in the 2021 release (it appears from release 2023.02a), whereas the MatchMaker list, `eta` / `krot` and the rolling-moment cap quoted in 06 are unchanged since 2021. PPT ref. [8] cites the 2nd ed., 2015, DOI 10.5281/zenodo.34073 | 10.5281/zenodo.5705394 | `4NJP35ET` / `86JYU2WN` | printed p = PDF p - 7 (this build) |
-| **PPT** | `avances_tt.pptx` (project progress deck; Zotero item "presentacion_seguimiento") | -- | `YM2798IJ` / `J8ID6KEP` | slide numbers |
+| **PPT** | `avances_tt.pptx` (project progress deck; Zotero standalone file, no parent item) | -- | -- / `J8ID6KEP` | slide numbers |
 
 Govender et al. 2016 (Blaze-DEMGPU framework, SoftwareX 5 (2016) 62-66,
 `2GMEKA42`) and Chou et al. 2017 (mixing index, KONA 34 (2017) 275-281,
@@ -193,7 +193,7 @@ The Johnson PDF (`LECT8BKG`) is attached to the book record `PDKNRX4P`
 
 ### References added on 2026-11-04 (all verified in the Zotero files)
 
-All in collection `bppm_dem_sm/dem`. "Item / File" = Zotero item key /
+All in collection `pm_dem_sm/dem`. "Item / File" = Zotero item key /
 attachment key.
 
 | Key used in docs | Reference | DOI / source | Item / File | Page mapping | Used in |
