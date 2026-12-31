@@ -163,6 +163,22 @@ datasets from the calibrated packings (mu_p 0.3, mu_w 0.5, mu_r 0.16;
   Lacey 0.918-0.925 at 80-85 s, plateau and V7 met, every check passed, no
   escapes. 95 % of the rise would need ~165 s; not pursued. The SIC
   scenario now records 85 s directly.
+- **Is an extension the same run? (restart test, 2026-12-31).** From the
+  end-of-record checkpoint of `sag_a_dataset_rmic_p_s0` (periodic, 20,707
+  particles, 9.5 rpm), with 1 thread (deterministic: the same 2,000 steps
+  run twice are bit-identical): (a) 2,000 steps at once against (b) 1,000
+  steps, `--extend-record` again, 1,000 more. The checkpoint itself is
+  exact (load and save again: bit-identical state). One step after the
+  restart, positions, velocities and all 17,801 contact forces are
+  bit-identical; 4 of 23,875 bodies differ in angular velocity by
+  2.2e-16 rad/s (the last bit): the collider is rebuilt on load and sums
+  the contacts in another order. That rounding then grows like any
+  perturbation of a granular flow: after 1,000 steps positions differ by
+  <= 1.1e-10 m, velocities by <= 7e-8 m/s, contact forces by <= 1e-4 N.
+  So an extension adds once a last-bit rounding of the same kind the
+  multithreaded runs add every step (V17, [16](16_validation_checks.md));
+  its effect on the metrics is bounded by the run-to-run spread the `_dup`
+  replicates measure ([10](10_mill_geometry.md), "Periodic slice").
 
 ## Verdict and how to defend it
 
