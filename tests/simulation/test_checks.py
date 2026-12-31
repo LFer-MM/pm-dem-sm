@@ -337,9 +337,7 @@ def test_frame_inventory():
     inv = checks.frame_inventory(radii, xyz, shell_radius=1.03, depth=0.2, r_split=0.04)
     assert inv == {"small": 2, "large": 1, "outside": 1}
 
-
-# --- Periodic slice ----------------------------------------------------------
-
+# Periodic slice.
 
 def test_new_sphere_overlaps_across_the_periodic_boundary():
     new = [(0.0, 0.0, 0.01, 0.05)]
