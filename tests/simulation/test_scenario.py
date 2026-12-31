@@ -452,3 +452,21 @@ def test_calibration_grid_scenarios_share_the_pilot_ic():
         assert s.record.duration_s == pytest.approx(2 * s.revolution_s(), abs=1e-3)
         pairs.add((s.contact.particle_friction, s.contact.wall_friction))
     assert pairs == {(p, w) for p in (0.3, 0.5, 0.7) for w in (0.3, 0.5, 0.7)}
+
+
+def test_periodic_slice_has_no_end_walls_and_its_own_material_set():
+    periodic = _from({"mill": {"end_walls": "periodic"}})
+    assert periodic.periodic and not _valid().periodic
+    t = periodic.contact_tables()
+    assert t["cap_material"] is None
+    assert "end_wall" not in t["materials"]
+    assert not any("end_wall" in (a, b) for a, b, _ in t["friction"])
+    # The liner is cut along z, so a periodic IC never loads into a walled run.
+    assert periodic.material_set_id() != _valid().material_set_id()
+    assert periodic.material_set_id() != _from({"mill": {"end_walls": "liner"}}).material_set_id()
+
+
+def test_periodic_slice_must_be_deeper_than_two_ball_diameters():
+    with pytest.raises(ValueError, match="twice the largest particle diameter"):
+        _from({"mill": {"end_walls": "periodic", "depth_m": 0.25}})
+    _from({"mill": {"end_walls": "periodic", "depth_m": 0.3}})

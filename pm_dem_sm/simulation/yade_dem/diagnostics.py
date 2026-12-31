@@ -47,7 +47,7 @@ def spheres(ids=None):
     return out
 
 
-def check_new_batch(new_ids, liner_triangles, depth, inner_radius, tol=0.0):
+def check_new_batch(new_ids, liner_triangles, depth, inner_radius, tol=0.0, periodic=False):
     """Raise unless the new spheres overlap nothing (V13); return the counts.
 
     Checks the new spheres against each other, against every other sphere,
@@ -60,6 +60,8 @@ def check_new_batch(new_ids, liner_triangles, depth, inner_radius, tol=0.0):
         depth: Slice depth (m).
         inner_radius: Lifter-top radius (m).
         tol: Penetration ignored (m).
+        periodic: The slice is periodic along z with period ``depth``: no end
+            walls, and sphere pairs are measured to the nearest periodic image.
 
     Returns:
         dict: ``spheres`` checked, ``sphere_overlaps``, ``wall_overlaps``.
@@ -70,8 +72,10 @@ def check_new_batch(new_ids, liner_triangles, depth, inner_radius, tol=0.0):
     new_set = set(new_ids)
     new = spheres(new_ids)
     old = [s for b, s in _sphere_items() if b not in new_set]
-    n_ss, d_ss = checks.new_sphere_overlaps(new, old, tol)
-    n_sw, d_sw = checks.sphere_wall_overlaps(new, liner_triangles, depth, inner_radius, tol)
+    n_ss, d_ss = checks.new_sphere_overlaps(new, old, tol, period_z=depth if periodic else None)
+    n_sw, d_sw = checks.sphere_wall_overlaps(
+        new, liner_triangles, depth, inner_radius, tol, periodic=periodic
+    )
     if n_ss or n_sw:
         raise RuntimeError(
             f"V13 failed: new batch of {len(new)} spheres has {n_ss} sphere overlaps "
@@ -81,7 +85,10 @@ def check_new_batch(new_ids, liner_triangles, depth, inner_radius, tol=0.0):
 
 
 def count_escapes(shell_radius, depth):
-    """Return how many spheres lie outside the shell radius or the slice depth (V14)."""
+    """Return how many spheres lie outside the shell radius or the slice depth (V14).
+
+    ``depth=None`` (a periodic slice) checks the radius only.
+    """
     return checks.escaped_spheres(spheres(), shell_radius, depth)
 
 

@@ -31,6 +31,13 @@ written to the run manifest so each dataset can be defended individually.
 
 ## Notes
 
+- **Periodic slice** (`mill.end_walls: "periodic"`, 2026-12-30,
+  [10](10_mill_geometry.md) "Periodic slice"): V13 measures sphere pairs
+  to the nearest periodic image in z and has no end walls; V14 and V6
+  check the radius only (z is unbounded: YADE integrates unwrapped
+  positions); V19's near-wall layer is the layer at the cell boundary
+  (frames hold z wrapped into the cell), expected equal to the centre;
+  V11 (liner end walls) does not apply. All other checks are unchanged.
 - V4 uses YADE's energy tracker (`O.trackEnergy = True`) for contact
   dissipation and the mill torque logged by `monitor.py` for the input.
 - V1 and V2 are cheap and should run automatically before any long run with a

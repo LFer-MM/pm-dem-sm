@@ -1,7 +1,10 @@
 """Periodic frame recording during a run, via CSV sphere dumps (YADE).
 
 Every frame is one CSV with columns ``id, x, y, z, r, m, vx, vy, vz`` -- the
-schema :mod:`pm_dem_sm.data_processing` converts to parquet.
+schema :mod:`pm_dem_sm.data_processing` converts to parquet. In a periodic
+scene (``O.periodic``, a slice periodic along the mill axis) ``z`` is wrapped
+into the cell, ``[0, depth)``, and an extra last column ``zu`` holds the
+unwrapped z YADE integrates (continuous in time, for displacements).
 
 The ``PyRunner`` command strings in :func:`start_frame_capture` and
 :func:`start_recording` are evaluated
@@ -288,9 +291,10 @@ def _write_frame(filename):
     Args:
         filename: Output CSV path.
     """
+    period = float(O.cell.size[2]) if O.periodic else None
     with open(filename, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["id","x","y","z","r","m","vx","vy","vz"])
+        w.writerow(["id","x","y","z","r","m","vx","vy","vz"] + (["zu"] if period else []))
 
         for b in O.bodies:
             if not b:
@@ -301,10 +305,14 @@ def _write_frame(filename):
             p = b.state.pos
             v = b.state.vel
 
-            w.writerow([
+            z = float(p[2])
+            row = [
                 int(b.id),
-                float(p[0]), float(p[1]), float(p[2]),
+                float(p[0]), float(p[1]), z % period if period else z,
                 float(b.shape.radius),
                 materials._mat_label(b),
                 float(v[0]), float(v[1]), float(v[2]),
-            ])
+            ]
+            if period:
+                row.append(z)
+            w.writerow(row)

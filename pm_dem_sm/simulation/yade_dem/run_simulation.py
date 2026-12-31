@@ -303,6 +303,12 @@ def _stage_build(scenario, run_dir, manifest):
 
     manifest["mill_body_ids"] = list(mill_ids)
     manifest["liner_body_ids"] = list(mill_ids[: len(liner)])
+    manifest["boundary"] = {
+        "end_walls": scenario.mill.end_walls,
+        "periodic": scenario.periodic,
+        "cell_m": list(stl.periodic_cell_size(scenario.mill)) if scenario.periodic else None,
+        "liner_z_pieces": mill_geometry.liner_z_pieces(scenario.mill),
+    }
     manifest["dt_s"] = O.dt
     manifest["threads"] = O.numThreads
     manifest["contact_tables"] = {k: tables[k] for k in ("restitution", "friction")}
@@ -324,7 +330,8 @@ def _stage_fill(scenario, run_dir, manifest):
 
     def check_batch(ids):
         r = diagnostics.check_new_batch(
-            ids, liner, scenario.mill.depth_m, scenario.mill.lifter_top_radius_m
+            ids, liner, scenario.mill.depth_m, scenario.mill.lifter_top_radius_m,
+            periodic=scenario.periodic,
         )
         v13["batches"] += 1
         v13["spheres"] += r["spheres"]
@@ -527,7 +534,7 @@ def _r_split(scenario):
 def _stage_checks(scenario, stage):
     """Return the end-of-stage checks for the manifest.
 
-    V14 escape count; for monitored stages also the contact statistics
+    V14 escape count (radius only in a periodic slice, where z is unbounded); for monitored stages also the contact statistics
     (overlaps relative to the smaller diameter, V3; impact-speed P99 and the
     steps per collision at that speed, V2) and the energy balance over the
     stage (V4, :func:`pm_dem_sm.simulation.checks.energy_balance`).
@@ -535,7 +542,8 @@ def _stage_checks(scenario, stage):
     out = {
         "damping": engines.assert_no_damping(),
         "escaped": diagnostics.count_escapes(
-            scenario.mill.shell_diameter_m / 2.0, scenario.mill.depth_m
+            scenario.mill.shell_diameter_m / 2.0,
+            None if scenario.periodic else scenario.mill.depth_m,
         ),
     }
     if stage in ("build", "load_ic", "save_ic"):

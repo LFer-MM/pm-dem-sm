@@ -164,3 +164,15 @@ def test_end_wall_covers_the_shell():
     xs = [p[0] for p in (a, b, c, d)]
     assert min(xs) < -2.0 and max(xs) > 2.0
     assert {p[2] for p in (a, b, c, d)} == {0.3}
+
+
+def test_periodic_liner_is_cut_along_z():
+    walled = MillGeometry()
+    periodic = MillGeometry(end_walls="periodic")
+    assert geom.liner_z_pieces(walled) == 1
+    assert geom.liner_z_pieces(periodic) == 4  # 0.6 m in pieces of 0.15 m
+    tris = geom.liner_triangles(periodic)
+    assert len(tris) == 4 * len(geom.liner_triangles(walled))
+    zs = [v[2] for t in tris for v in t]
+    assert min(zs) == 0.0 and max(zs) == pytest.approx(0.6)
+    assert max(max(v[2] for v in t) - min(v[2] for v in t) for t in tris) == pytest.approx(0.15)

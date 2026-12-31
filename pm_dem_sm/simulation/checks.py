@@ -205,13 +205,18 @@ def energy_balance(rows) -> dict:
     }
 
 
-def new_sphere_overlaps(new, existing, tol: float = 0.0) -> tuple[int, float]:
+def new_sphere_overlaps(
+    new, existing, tol: float = 0.0, period_z: float | None = None
+) -> tuple[int, float]:
     """Return the number and depth of overlaps involving the new spheres (V13).
 
     Args:
         new: Spheres ``(x, y, z, r)`` just inserted.
         existing: All other spheres ``(x, y, z, r)``.
         tol: Penetration below which a contact is not counted (m).
+        period_z: Period along z of a periodic slice (m): z is wrapped into
+            ``[0, period_z)`` and pairs are measured to the nearest periodic
+            image. ``None`` for a slice with end walls.
 
     Returns:
         tuple[int, float]: Overlapping pairs and the largest penetration (m).
@@ -222,21 +227,37 @@ def new_sphere_overlaps(new, existing, tol: float = 0.0) -> tuple[int, float]:
     if not new.size:
         return 0, 0.0
     cell = 2.0 * allp[:, 3].max()
-    keys = np.floor(allp[:, :3] / cell).astype(int)
+    cells = np.array([cell, cell, cell])
+    nz = None
+    if period_z is not None:
+        allp = allp.copy()
+        allp[:, 2] = np.mod(allp[:, 2], period_z)
+        nz = int(period_z // cell)
+        # Fewer than 3 cells along z: one cell, every pair checked in z.
+        cells[2] = period_z / nz if nz >= 3 else period_z
+        nz = nz if nz >= 3 else 1
+    keys = np.floor(allp[:, :3] / cells).astype(int)
+    if nz is not None:
+        keys[:, 2] = np.minimum(keys[:, 2], nz - 1)
     grid: dict[tuple, list[int]] = {}
     for i, k in enumerate(map(tuple, keys)):
         grid.setdefault(k, []).append(i)
+    dzs = (-1, 0, 1) if nz is None else sorted({d % nz for d in (-1, 0, 1)})
     count, worst = 0, 0.0
     for i in range(len(new)):
         kx, ky, kz = keys[i]
         for dx in (-1, 0, 1):
             for dy in (-1, 0, 1):
-                for dz in (-1, 0, 1):
-                    for j in grid.get((kx + dx, ky + dy, kz + dz), ()):
+                for dz in dzs:
+                    kk = kz + dz if nz is None else (kz + dz) % nz
+                    for j in grid.get((kx + dx, ky + dy, kk), ()):
                         # New-new pairs once (j > i); new-old pairs always.
                         if j == i or (j < len(new) and j < i):
                             continue
-                        pen = allp[i, 3] + allp[j, 3] - np.linalg.norm(allp[i, :3] - allp[j, :3])
+                        d = allp[i, :3] - allp[j, :3]
+                        if period_z is not None:
+                            d[2] -= period_z * round(d[2] / period_z)
+                        pen = allp[i, 3] + allp[j, 3] - np.linalg.norm(d)
                         if pen > tol:
                             count += 1
                             worst = max(worst, float(pen))
@@ -276,14 +297,17 @@ def point_triangle_distance(p, a, b, c) -> float:
 
 
 def sphere_wall_overlaps(
-    spheres, triangles, depth: float, inner_radius: float, tol: float = 0.0
+    spheres, triangles, depth: float, inner_radius: float, tol: float = 0.0,
+    periodic: bool = False,
 ) -> tuple[int, float]:
     """Return the number and depth of sphere-wall overlaps (V13).
 
     Walls are the liner ``triangles`` and the two flat end walls at
     ``z = 0`` and ``z = depth``. Spheres entirely inside ``inner_radius``
     (the lifter-top radius) cannot touch the liner and skip the triangle
-    test.
+    test. A periodic slice (``periodic=True``) has no end walls: z is
+    wrapped into ``[0, depth)`` and only the liner is checked (the liner
+    is the same at every z, so the wrapped position is enough).
 
     Args:
         spheres: ``(x, y, z, r)`` tuples.
@@ -291,6 +315,7 @@ def sphere_wall_overlaps(
         depth: Slice depth (m).
         inner_radius: Radius inside which nothing of the liner lies (m).
         tol: Penetration below which a contact is not counted (m).
+        periodic: The slice is periodic along z (no end walls).
 
     Returns:
         tuple[int, float]: Overlapping sphere-wall pairs and the largest
@@ -299,10 +324,13 @@ def sphere_wall_overlaps(
     count, worst = 0, 0.0
     tris = [tuple(np.asarray(v, dtype=float) for v in t) for t in triangles]
     for x, y, z, r in spheres:
-        for pen in (r - z, z + r - depth):
-            if pen > tol:
-                count += 1
-                worst = max(worst, pen)
+        if periodic:
+            z = z % depth
+        else:
+            for pen in (r - z, z + r - depth):
+                if pen > tol:
+                    count += 1
+                    worst = max(worst, pen)
         if math.hypot(x, y) + r < inner_radius:
             continue
         for a, b, c in tris:
@@ -313,11 +341,14 @@ def sphere_wall_overlaps(
     return count, worst
 
 
-def escaped_spheres(spheres, shell_radius: float, depth: float) -> int:
-    """Return how many sphere centres lie outside the shell radius or the slice depth (V14)."""
+def escaped_spheres(spheres, shell_radius: float, depth: float | None) -> int:
+    """Return how many sphere centres lie outside the shell radius or the slice depth (V14).
+
+    ``depth=None`` (a periodic slice) checks the radius only: z is unbounded.
+    """
     n = 0
     for x, y, z, _ in spheres:
-        if math.hypot(x, y) > shell_radius or not 0.0 <= z <= depth:
+        if math.hypot(x, y) > shell_radius or (depth is not None and not 0.0 <= z <= depth):
             n += 1
     return n
 
@@ -713,14 +744,16 @@ def plateau(values, fraction: float = 0.2, tol: float = 0.02) -> dict:
     }
 
 
-def frame_inventory(radii, xyz, shell_radius: float, depth: float, r_split: float) -> dict:
+def frame_inventory(
+    radii, xyz, shell_radius: float, depth: float | None, r_split: float
+) -> dict:
     """Return the per-species counts and the particles outside the mill in one frame (V6).
 
     Args:
         radii: Particle radii.
         xyz: ``(N, 3)`` particle centres.
         shell_radius: Inside-shell radius (m).
-        depth: Slice depth (m).
+        depth: Slice depth (m); ``None`` for a periodic slice (radius only).
         r_split: Radius separating small from large.
 
     Returns:
@@ -728,7 +761,9 @@ def frame_inventory(radii, xyz, shell_radius: float, depth: float, r_split: floa
     """
     r = np.asarray(radii, dtype=float)
     p = np.asarray(xyz, dtype=float)
-    outside = (np.hypot(p[:, 0], p[:, 1]) > shell_radius) | (p[:, 2] < 0) | (p[:, 2] > depth)
+    outside = np.hypot(p[:, 0], p[:, 1]) > shell_radius
+    if depth is not None:
+        outside |= (p[:, 2] < 0) | (p[:, 2] > depth)
     return {
         "small": int((r < r_split).sum()),
         "large": int((r >= r_split).sum()),

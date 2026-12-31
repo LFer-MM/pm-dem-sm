@@ -88,6 +88,7 @@ def train_and_save(config: ExperimentConfig):
             "created_utc": manifest["created_utc"],
         },
         "mill_scale": manifest["mill_scale"],
+        "end_walls": scale.end_walls,
         "time_step": manifest["time_step"],
         "frames": manifest["frames"],
         "training": {

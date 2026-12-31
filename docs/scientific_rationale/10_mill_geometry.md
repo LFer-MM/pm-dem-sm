@@ -34,6 +34,13 @@ Decided 2026-10-22.
   periodic along the mill axis are kept as options **for tests only**, to
   measure how much the 0.6 m slice and its end walls affect the results.
   The method above is unchanged (Analysis, "Test options").
+- **Periodic slice as a production option (decided 2026-12-30):**
+  `mill.end_walls: "periodic"` builds the same 0.6 m slice periodic along
+  the axis (no end walls). A second, complete dataset is run with it
+  (replicates, duplicates, sensitivities, calibration grid; Analysis,
+  "Periodic slice"); the end-wall dataset stays as the Kishida-like
+  comparison. The default stays `"frictionless"`. A surrogate is tied to
+  the boundary it was trained on.
 - Every diameter-based quantity uses SAG_A's diameter inside liners,
   10.7128 m (critical speed 13.01 rpm). The Lacey cell is 0.3 m, not
   0.04 D ([14](14_dataset_runs_and_recording.md)).
@@ -370,6 +377,106 @@ revolutions; end walls = mean +- sd of the 3 baseline seeds):
   for the production runs would be a separate decision (it would redo the
   ICs, production runs and everything after them).
 
+### Periodic slice: production option (2026-12-30)
+
+**Why.** The end walls are the slice's main artefact: they layer the balls
+along the axis and enrich the centre in balls (test 1: centre ball
+fraction 0.24 against 0.166 periodic), a segregation the real belly does
+not have. Periodic ends represent the belly better and make the
+segregation results a more substantive extension of Kishida's drums,
+whose walls are physical. The cost is an idealisation of its own: an
+infinitely long mill, so no heads (cones) and no axial structure longer
+than 0.6 m.
+
+**Literature.**
+
+- Boemer (2015, MSc thesis, Liège; YADE, 5.8 m cement ball mill, slices
+  of 250 and 500 mm = 3.6 and 7.1 ball diameters) compares a periodic
+  boundary with frictionless end walls directly (§3.3.1, Table 3.2,
+  Figs. 3.9-3.11, pp. 132-135): power +2.7 % (250 mm) and +1.6 % (500 mm)
+  periodic; frictionless walls organise the balls in axial rows next to
+  the walls, and "since the organization of the balls decreases with the
+  length of the slice, the charge motion of the previous scenario
+  converges to the one with the periodic boundary condition". The
+  periodic slice is "an intermediate stage between the 2D and the full 3D
+  simulations" (§1.2.2, pp. 22-23), and with the analysed plate far from
+  the head liner "this boundary condition seems to be consistent with the
+  reality" (§3.2.2, p. 126). Its journal version: Boemer & Ponthot
+  (2017), *Minerals Engineering* 109, 55-79 (slice "closed by a periodic
+  boundary condition or by frictionless end walls", abstract). **Our test
+  1 reproduces Boemer's comparison: power +1.6 % on a 0.6 m slice, the
+  same as his +1.6 % at 500 mm, and the wall layering gone.**
+- Arntz et al. (2013, *Granular Matter* 15, 25-38; abstract): periodic
+  drums segregate radially, "all simulations of drums with end walls
+  resulted in axial segregation" -- the end walls themselves create axial
+  banding.
+- Duan et al. (2026, *Processes* 14, 3778, §2.1, §2.4): a 500 mm SAG
+  slice with periodic ends, length "at least 2.5 times the largest
+  particle diameter" (stated as common practice, no source). Povall et
+  al. (2021, *Powder Technology* 393, YADE): drum periodic along the axis,
+  8 d long.
+- Caveat: Third et al. (2011, *Granular Matter* 13, 75-78; abstract)
+  report spurious bulk axial flow in periodic drums, which inflates axial
+  dispersion; axial dispersion is not one of our metrics.
+- No dedicated study of the minimum periodic length was found. 0.6 m is
+  4.3 ball and 8.6 rock diameters, above the 2.5x rule and between
+  Boemer's two slices; it is kept (no deeper slice), so the periodic
+  and end-wall datasets differ only in the boundary.
+
+**YADE implementation** (`stl.initialize_parametric_mill`, C10-5):
+
+- `O.periodic = True`, cell `(D_shell + 2 m) x (D_shell + 2 m) x depth`
+  (`stl.periodic_cell_size`): YADE's periodicity is always 3-D, so the
+  cell is wide enough that no particle meets its own image across the
+  mill.
+- The liner is cut into pieces of at most 0.15 m along z
+  (`mill_geometry.liner_z_pieces`, 4 x 0.15 m), so every facet is much
+  shorter than the period and the collider gives it images like any
+  small body; a facet as long as the period is refused. A periodic
+  slice must be more than twice the largest particle diameter deep
+  (no body may span half the period; Boemer p. 128), checked by
+  `SimulationScenario.validate`.
+- **The mill stays on the axis through the origin**, as with end walls.
+  Checked 2026-12-30 against the test-1 layout (mill at the cell centre)
+  from the same settled bed: after one step both have exactly the same
+  contacts (47,760 sphere-sphere, 1,450 sphere-liner) and the same total
+  normal force on the liner (600,804.573 N); over 0.55 s of spin-up the
+  power differs by 1.8 % (chaotic divergence) and no particle passes the
+  liner. So the monitor (torque about the axis), the preview and the
+  surrogate's mill boundary need no offset.
+- YADE integrates unwrapped positions: z drifts out of `[0, depth)`.
+  Frames write `z` wrapped into the cell and an extra `zu` (unwrapped z,
+  for displacements); V13 (fill overlaps) measures pairs to the nearest
+  periodic image and has no end walls; V14 and V6 check the radius only;
+  V19's "near-wall" layer becomes the layer at the cell boundary, which
+  should equal the centre.
+- The material-set id differs from the end-wall one (the liner mesh is
+  cut along z), so a periodic IC never loads into a walled run, nor the
+  reverse. The run manifest records `boundary` (`end_walls`, cell,
+  liner pieces).
+- A trained model records `end_walls` (in `mill_scale.mill` and on its
+  own); prediction refuses a target with another boundary, and
+  processing refuses runs of mixed boundaries. Processing, training and
+  prediction of periodic runs (unwrapped z for velocities, whole-cell
+  shifts, no end-wall clamp; the test-1 surrogate treatment) are **phase
+  B** and refuse periodic data until then (`MillScale.check_supported`).
+
+**What is re-run in periodic** (configs `configs/simulation/periodic/`,
+written by `scripts/periodic/make_configs.py`; queue
+`scripts/periodic/run_queue.py`, 2 runs x 10 threads):
+
+| Group | Runs | Why |
+|---|---|---|
+| Sensitivity baseline | 3 seeds | V12 yardstick for the periodic sensitivities |
+| Production | make_ic + dataset, RMIC and SIC, 5 seeds each (extendable to 10 / 30 with `--replicates`) | The periodic dataset; every IC regenerated (end-wall ICs cannot be reused) |
+| Duplicates | replicate 0 of each IC again, same seed and threads (`_dup`) | Run-to-run spread of the software alone (multithreaded YADE is not bit-reproducible, V17) against the spread between seeds |
+| Sensitivities | V11b density, V11c friction pairs, V11d restitution +-0.1, V11e mu_r 0.11 / 0.3 | Segregation sensitivities under the new boundary |
+| Calibration | shared IC, 3 x 3 grid, probe A on it; probe B (mu_r 0.08, other material set) with its own fill | Whether the angles move with the boundary |
+
+Not re-run: V9 time step, V10 stiffness, V1 / V2 collision tests, the
+heap test (none depends on the axial boundary); V11 (liner end walls)
+and V19 have no periodic counterpart.
+
 ### Diameter
 
 Use SAG_A's **diameter inside liners** (Morrell's D: inside shell minus
@@ -499,3 +606,4 @@ reported separately because it has no counterpart in the real mill."
 | C10-2 | Default `end_walls = "frictionless"` | Done (`5c194ab`) | Before calibration |
 | C10-3 | Default `depth_m = 0.6` | Done (`5c194ab`) | Before calibration |
 | C10-4 | Parametric generator (plan above, from the author's `create_stl.py`): SAG_A: 36 lifters, base 523 mm at the shell, vertical sides through the plate, 35 deg faces above it, top 152 mm, 395 mm high from the inside shell; alternating with 36 flat 130 mm plates. The repo's `initialize_parametric_mill` (`stl.py:49`) builds trapezoidal lifters on a shell but has no plates and no face-angle input: extend it, or add the author's generator if it covers plates; geometry parameters in the run manifest; drop the STL input and retire `sag_mill_40ft_m.stl` | Done (`d73d750`): STL input removed; liner generated from the design parameters | Before calibration |
+| C10-5 | `end_walls: "periodic"`: periodic cell, liner in pieces along z, no end walls; wrapped z plus `zu` in frames; periodic V6 / V13 / V14; boundary in manifests and model metadata, mismatch refused | Done (branch `worktree-periodic-boundary`) | Before the periodic dataset |

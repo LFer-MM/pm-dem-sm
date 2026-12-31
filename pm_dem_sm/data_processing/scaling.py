@@ -66,8 +66,35 @@ class MillScale:
         """JSON-ready constants."""
         return asdict(self)
 
+    @property
+    def end_walls(self) -> str:
+        """The slice's axial boundary (``mill.end_walls``): end walls or periodic."""
+        return self.mill.get("end_walls", "frictionless")
+
+    def check_supported(self) -> None:
+        """Raise unless the surrogate pipeline handles this mill's axial boundary.
+
+        A periodic slice needs z handled across the cell boundary (unwrapped
+        z for velocities, whole-cell shifts, no end-wall clamp): phase B of
+        the periodic option (docs/scientific_rationale/10_mill_geometry.md,
+        "Periodic slice"), not done yet.
+
+        Raises:
+            NotImplementedError: For a periodic slice.
+        """
+        if self.end_walls == "periodic":
+            raise NotImplementedError(
+                "periodic slice: the surrogate pipeline (processing, training, prediction) "
+                "does not handle periodic z yet (phase B of the periodic option)"
+            )
+
     def same_mill(self, other: MillScale) -> bool:
-        """True if ``other`` describes the same mill and particle sizes."""
+        """True if ``other`` describes the same mill and particle sizes.
+
+        The mill includes its axial boundary (``end_walls``): a model trained
+        on a slice with end walls never predicts a periodic one, nor the
+        reverse.
+        """
         mine = json.dumps(self.mill, sort_keys=True)
         theirs = json.dumps(other.mill, sort_keys=True)
         return mine == theirs and np.isclose(self.r_large_m, other.r_large_m)

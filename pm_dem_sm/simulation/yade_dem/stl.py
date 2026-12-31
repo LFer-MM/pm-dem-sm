@@ -11,6 +11,14 @@ from yade.wrapper import O
 
 from .. import mill_geometry
 
+# --- Constants ---------------------------------------------------------------
+
+#: Periodic cell beyond the shell in x and y (m): the cell is
+#: ``shell_diameter + 2 margin`` wide, so no particle ever meets its own
+#: periodic image across the mill (YADE's periodicity is always 3-D).
+PERIODIC_CELL_MARGIN_M = 1.0
+
+
 # --- Module state ------------------------------------------------------------
 
 #: Body ids of the loaded mill slice and its end caps; set by
@@ -27,9 +35,22 @@ def initialize_parametric_mill(mill, cap_material, liner=None):
     Geometry comes from :mod:`pm_dem_sm.simulation.mill_geometry`; the slice
     spans ``0 <= z <= mill.depth_m`` around the Z axis.
 
+    A periodic slice (``mill.end_walls == "periodic"``) gets no end walls:
+    the scene is made periodic (``O.periodic``) with a cell
+    :func:`periodic_cell_size` whose z period is the slice depth, and the
+    liner (cut into pieces along z by
+    :func:`~pm_dem_sm.simulation.mill_geometry.liner_triangles`) spans the
+    cell depth exactly. The mill stays on the Z axis through the origin, as
+    with end walls: YADE's collider wraps every body that is smaller than
+    the period into the cell itself (``allowBiggerThanPeriod`` stays off),
+    so positions outside the (0,0,0) period are fine (checked against a
+    mill at the cell centre, docs/scientific_rationale/10_mill_geometry.md,
+    "Periodic slice").
+
     Args:
         mill: :class:`~pm_dem_sm.simulation.scenario.MillGeometry`.
-        cap_material: Material label of the two end walls.
+        cap_material: Material label of the two end walls (unused for a
+            periodic slice).
         liner: Liner triangles from
             :func:`~pm_dem_sm.simulation.mill_geometry.liner_triangles`;
             built from ``mill`` if ``None``.
@@ -41,10 +62,20 @@ def initialize_parametric_mill(mill, cap_material, liner=None):
 
     if liner is None:
         liner = mill_geometry.liner_triangles(mill)
+    periodic = mill.end_walls == "periodic"
+    if periodic:
+        O.periodic = True
+        O.cell.setBox(*periodic_cell_size(mill))
     ids = [O.bodies.append(facet(t, material=mill.liner_material, color=(1, 1, 1))) for t in liner]
-    for z, color in ((0.0, (1, 0, 0)), (mill.depth_m, (0, 1, 0))):
-        for t in mill_geometry.end_wall_triangles(mill.shell_diameter_m, z):
-            ids.append(O.bodies.append(facet(t, material=cap_material, color=color, wire=True)))
+    if not periodic:
+        for z, color in ((0.0, (1, 0, 0)), (mill.depth_m, (0, 1, 0))):
+            for t in mill_geometry.end_wall_triangles(mill.shell_diameter_m, z):
+                ids.append(
+                    O.bodies.append(facet(t, material=cap_material, color=color, wire=True))
+                )
+    else:
+        print(f"Periodic slice: cell {tuple(round(v, 4) for v in periodic_cell_size(mill))} m, "
+              f"liner in {mill_geometry.liner_z_pieces(mill)} pieces along z, no end walls.")
     print(
         f"Parametric mill: D inside liners {mill.diameter_m:.4f} m, {mill.n_lifters} lifters, "
         f"{len(ids)} facets."
@@ -52,6 +83,16 @@ def initialize_parametric_mill(mill, cap_material, liner=None):
 
     SAG_MILL_SLICE_BODY_GROUP = ids
     return ids
+
+
+def periodic_cell_size(mill):
+    """Return the periodic cell ``(Lx, Ly, Lz)`` (m) of a periodic slice.
+
+    ``Lx = Ly = shell_diameter_m + 2`` :data:`PERIODIC_CELL_MARGIN_M`;
+    ``Lz = depth_m``, the period along the mill axis.
+    """
+    side = mill.shell_diameter_m + 2.0 * PERIODIC_CELL_MARGIN_M
+    return (side, side, mill.depth_m)
 
 
 def createBox(x, y, z):

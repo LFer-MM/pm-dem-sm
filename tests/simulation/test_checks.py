@@ -336,3 +336,31 @@ def test_frame_inventory():
     xyz = [[0, -0.5, 0.1], [2.0, 0, 0.1], [0, 0, 0.1]]
     inv = checks.frame_inventory(radii, xyz, shell_radius=1.03, depth=0.2, r_split=0.04)
     assert inv == {"small": 2, "large": 1, "outside": 1}
+
+
+# --- Periodic slice ----------------------------------------------------------
+
+
+def test_new_sphere_overlaps_across_the_periodic_boundary():
+    new = [(0.0, 0.0, 0.01, 0.05)]
+    old = [(0.0, 0.0, 0.58, 0.05)]  # 0.03 m away through z = 0 / 0.6
+    assert checks.new_sphere_overlaps(new, old)[0] == 0
+    n, pen = checks.new_sphere_overlaps(new, old, period_z=0.6)
+    assert n == 1 and pen == pytest.approx(0.07)
+    # Unwrapped positions several periods away are the same particle image.
+    n, _ = checks.new_sphere_overlaps(new, [(0.0, 0.0, 0.58 - 1.2, 0.05)], period_z=0.6)
+    assert n == 1
+    assert checks.new_sphere_overlaps(new, [(0.0, 0.0, 0.3, 0.05)], period_z=0.6)[0] == 0
+
+
+def test_periodic_slice_has_no_end_walls_in_the_checks():
+    mill = MillGeometry(end_walls="periodic")
+    tris = geom.liner_triangles(mill)
+    inner = geom.lifter_top_radius(mill)
+    sphere = [(0.0, -1.0, 0.01, 0.05)]  # crosses z = 0
+    assert checks.sphere_wall_overlaps(sphere, tris, 0.6, inner)[0] == 1
+    assert checks.sphere_wall_overlaps(sphere, tris, 0.6, inner, periodic=True)[0] == 0
+    assert checks.escaped_spheres([(0.0, 0.0, -2.0, 0.05)], 6.0, 0.6) == 1
+    assert checks.escaped_spheres([(0.0, 0.0, -2.0, 0.05)], 6.0, None) == 0
+    inv = checks.frame_inventory([0.05], [[0.0, 0.0, 3.0]], 6.0, None, 0.04)
+    assert inv["outside"] == 0

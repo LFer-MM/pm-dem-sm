@@ -48,7 +48,7 @@ CALIBRATE_FROM_IC_STAGES = ("load_ic", "spinup", "record")
 #: Valid ``RunOptions.type`` values.
 RUN_TYPES = tuple(RUN_TYPE_STAGES)
 #: Valid ``MillGeometry.end_walls`` values.
-END_WALLS = ("liner", "frictionless")
+END_WALLS = ("liner", "frictionless", "periodic")
 #: Valid ``ContactOptions.model`` values.
 CONTACT_MODELS = ("hertz_mindlin",)
 #: Valid ``ContactOptions.particle_friction_set`` values.
@@ -129,7 +129,11 @@ class MillGeometry:
         end_walls: ``"liner"`` gives the flat slice end walls the liner
             material; ``"frictionless"`` (default) gives them a material
             derived from the liner with zero friction, to limit the wall
-            effects of a thin slice.
+            effects of a thin slice; ``"periodic"`` has no end walls: the
+            slice is periodic along z (period ``depth_m``), the liner is cut
+            into pieces along z (:func:`~pm_dem_sm.simulation.mill_geometry.liner_z_pieces`)
+            and particles leaving one end enter the other
+            (docs/scientific_rationale/10_mill_geometry.md, "Periodic slice").
     """
 
     shell_diameter_m: float = config.SHELL_DIAMETER_M
@@ -464,10 +468,18 @@ class SimulationScenario:
                 carries a per-material ``friction_angle``, a restitution pair
                 (particle-particle or particle-liner) that is missing, an
                 Owen friction set without steel / rock species, a missing or
-                negative ``contact.rolling_resistance``, or a species count
-                other than two.
+                negative ``contact.rolling_resistance``, a species count
+                other than two, or a periodic slice not more than twice the
+                largest particle diameter deep.
         """
         _check_choice("mill.end_walls", self.mill.end_walls, END_WALLS)
+        d_max = 2 * max((sp.radius_m for sp in self.species), default=0.0)
+        if self.periodic and self.mill.depth_m <= 2 * d_max:
+            # YADE's periodic collider: no body may span half the period.
+            raise ValueError(
+                f"mill.depth_m {self.mill.depth_m} m: a periodic slice must be more than "
+                f"twice the largest particle diameter ({d_max:.4f} m) deep"
+            )
         _check_choice("contact.model", self.contact.model, CONTACT_MODELS)
         _check_choice(
             "contact.particle_friction_set",
@@ -610,11 +622,17 @@ class SimulationScenario:
                 return float(mu)
         raise KeyError((a, b))
 
+    @property
+    def periodic(self) -> bool:
+        """True if the slice is periodic along the mill axis (``mill.end_walls == "periodic"``)."""
+        return self.mill.end_walls == "periodic"
+
     def contact_tables(self) -> dict[str, Any]:
         """Return the materials and per-pair tables the backend registers.
 
         Adds the frictionless end-wall material (a copy of the liner) when
         ``mill.end_walls == "frictionless"``, with the liner's restitution.
+        A periodic slice has no end walls (``cap_material`` ``None``).
         Friction is returned as angles in radians, ``atan(mu)``, for YADE's
         ``frictAngle`` ``MatchMaker``; every material also gets the matching
         ``friction_angle`` (YADE's fallback for unmatched pairs, which do not
@@ -625,12 +643,12 @@ class SimulationScenario:
             dict[str, Any]: ``materials`` (name -> properties incl.
             ``friction_angle``), ``restitution`` and ``friction`` (lists of
             ``[material_a, material_b, value]``), and ``cap_material`` (the
-            end walls' material).
+            end walls' material; ``None`` for a periodic slice).
         """
         liner = self.mill.liner_material
         materials = {k: dict(v) for k, v in self.materials.items()}
         walls = [liner]
-        cap_material = liner
+        cap_material = None if self.periodic else liner
         if self.mill.end_walls == "frictionless":
             cap_material = END_WALL_MATERIAL
             materials[END_WALL_MATERIAL] = dict(materials[liner], label=END_WALL_MATERIAL)
@@ -992,6 +1010,11 @@ class SimulationScenario:
             out.append(
                 "Slice is under 4 large diameters deep with frictional end walls; "
                 "consider end_walls='frictionless'."
+            )
+        if self.periodic and self.mill.depth_m < 4 * 2 * self.large.radius_m:
+            out.append(
+                "Periodic slice is under 4 large diameters deep: a particle is close to "
+                "its own periodic image."
             )
         if not math.isclose(self.solver.young_scale, YOUNG_SCALE):
             out.append(

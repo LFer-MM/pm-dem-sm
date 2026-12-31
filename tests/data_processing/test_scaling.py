@@ -53,3 +53,19 @@ def test_a_different_mill_is_not_the_same():
     data["mill"]["depth_m"] = 1.0
     other = MillScale.from_scenario(SimulationScenario.from_dict(data))
     assert not sag_a.same_mill(other)
+
+
+def test_axial_boundary_is_part_of_the_mill():
+    walled = MillScale.from_scenario(SimulationScenario())
+    periodic = MillScale.from_scenario(
+        SimulationScenario.from_dict({"mill": {"end_walls": "periodic"}})
+    )
+    assert walled.end_walls == "frictionless" and periodic.end_walls == "periodic"
+    assert not walled.same_mill(periodic)
+    walled.check_supported()
+    with pytest.raises(NotImplementedError, match="periodic"):
+        periodic.check_supported()
+    # Metadata written before the option existed reads as end walls.
+    old = walled.to_dict()
+    del old["mill"]["end_walls"]
+    assert MillScale.from_dict(old).end_walls == "frictionless"

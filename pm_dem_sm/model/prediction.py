@@ -81,10 +81,17 @@ def predict_frames(config: ExperimentConfig, model=None, sr_model=None) -> dict:
     meta = load_meta(config.model_path)
 
     scale = MillScale.from_dict(meta["mill_scale"])
-    if not scale.same_mill(MillScale.from_run(target)):
+    theirs = MillScale.from_run(target)
+    if scale.end_walls != theirs.end_walls:
+        raise MillMismatch(
+            f"{target} has axial boundary {theirs.end_walls!r}; the model "
+            f"{config.model_path} was trained with {scale.end_walls!r}"
+        )
+    if not scale.same_mill(theirs):
         raise MillMismatch(
             f"{target} is not the mill the model {config.model_path} was trained on"
         )
+    scale.check_supported()
     boundary = MillBoundary.from_scenario(integrity.load_scenario(target))
     angle_check = boundary.check_record(target)
 

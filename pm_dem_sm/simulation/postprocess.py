@@ -48,6 +48,8 @@ from .scenario import SimulationScenario
 
 #: Frame columns stored as float32 in the parquet frames.
 FLOAT_COLUMNS = ["x", "y", "z", "r", "vx", "vy", "vz"]
+#: Extra frame columns of a periodic slice (unwrapped z), also float32.
+PERIODIC_COLUMNS = ["zu"]
 #: Calibration targets: SAG_A bulk toe / shoulder interquartile ranges (deg)
 #: (docs/scientific_rationale/15_calibration_targets.md).
 TOE_TARGET_DEG = (213.4, 214.5)
@@ -88,7 +90,8 @@ def convert_frames(run_dir: Path | str, delete_csv: bool = True) -> dict:
     n = 0
     for csv_path in sorted(frames.glob("frame_*.csv")):
         df = pd.read_csv(csv_path)
-        df[FLOAT_COLUMNS] = df[FLOAT_COLUMNS].astype("float32")
+        cols = FLOAT_COLUMNS + [c for c in PERIODIC_COLUMNS if c in df.columns]
+        df[cols] = df[cols].astype("float32")
         df["id"] = df["id"].astype("int32")
         df["m"] = df["m"].astype(str)
         df.to_parquet(csv_path.with_suffix(".parquet"), index=False)
@@ -127,6 +130,9 @@ def segregation_profiles(
     Layers: ``all`` (the slice), ``centre`` (more than one ball diameter from
     both end walls) and ``near_wall`` (within one ball diameter of either
     end wall; an artefact check, docs/scientific_rationale/10_mill_geometry.md).
+    In a periodic slice (frames with z wrapped into the cell) there are no
+    walls: ``near_wall`` is the layer at the cell boundary, where nothing
+    should differ from the centre.
     Radial bins span 0 to the radius inside liners.
 
     Returns:
@@ -372,7 +378,7 @@ def postprocess_run(run_dir: Path | str, delete_csv: bool = True) -> dict:
                 df["r"],
                 df[["x", "y", "z"]],
                 scenario.mill.shell_diameter_m / 2.0,
-                scenario.mill.depth_m,
+                None if scenario.periodic else scenario.mill.depth_m,
                 r_split,
             )
             for _, _, df in load_frames(run_dir)

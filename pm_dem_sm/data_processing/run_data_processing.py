@@ -265,6 +265,12 @@ def _process_condition(condition, run_dirs, config, step, interval, dem_dt, summ
         d for d in run_dirs if all(reports[str(d)]["checks"][c]["ok"] for c in FRAME_CHECKS)
     ]
     scale = MillScale.from_run(run_dirs[0])
+    scale.check_supported()
+    for d in run_dirs[1:]:
+        if not scale.same_mill(MillScale.from_run(d)):
+            raise ProcessingStopped(
+                f"{d} is another mill or axial boundary than {run_dirs[0]}", reports[str(d)]
+            )
     window_curves = {
         str(d): bands.replicate_curves(d, plan["window"], scale.radius_m, scale.r_large_m)
         for d in rankable

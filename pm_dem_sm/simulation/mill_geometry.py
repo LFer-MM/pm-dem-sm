@@ -33,6 +33,17 @@ import hashlib
 import math
 from pathlib import Path
 
+# --- Constants ---------------------------------------------------------------
+
+#: Longest liner piece along z in a periodic slice (m). Every facet of a
+#: periodic scene must be much shorter than the period so YADE's collider
+#: handles it like any other body (its periodic images across the cell
+#: boundary); a liner facet as long as the period is refused. 4 pieces of
+#: 0.15 m on the 0.6 m slice were tested (docs/scientific_rationale/10_mill_geometry.md,
+#: "Test options: deeper slice, periodic slice").
+PERIODIC_LINER_PIECE_M = 0.15
+
+
 # --- Public functions --------------------------------------------------------
 
 
@@ -139,8 +150,23 @@ def liner_profile(mill, phase: float = 0.0) -> list[tuple[float, float]]:
     return points
 
 
+def liner_z_pieces(mill) -> int:
+    """Return how many pieces the liner is cut into along z.
+
+    One for a slice with end walls; for a periodic slice
+    (``mill.end_walls == "periodic"``) enough pieces of equal length that
+    none is longer than :data:`PERIODIC_LINER_PIECE_M`.
+    """
+    if getattr(mill, "end_walls", None) != "periodic":
+        return 1
+    return max(1, math.ceil(mill.depth_m / PERIODIC_LINER_PIECE_M - 1e-9))
+
+
 def liner_triangles(mill, z0: float = 0.0, phase: float = 0.0) -> list[tuple]:
     """Return the liner surface (plates and lifters) extruded to the slice depth.
+
+    A periodic slice gets the same surface cut into :func:`liner_z_pieces`
+    pieces along z.
 
     Args:
         mill: Liner design plus ``depth_m``.
@@ -148,15 +174,19 @@ def liner_triangles(mill, z0: float = 0.0, phase: float = 0.0) -> list[tuple]:
         phase: Angle of the first lifter's centreline from ``+X`` (rad).
 
     Returns:
-        list[tuple]: Two triangles per profile edge, each three ``(x, y, z)``.
+        list[tuple]: Two triangles per profile edge and piece, each three
+        ``(x, y, z)``.
     """
     pts = liner_profile(mill, phase)
-    z1 = z0 + mill.depth_m
+    n = liner_z_pieces(mill)
     tris = []
-    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
-        a, b = (x0, y0, z0), (x1, y1, z0)
-        c, d = (x1, y1, z1), (x0, y0, z1)
-        tris += [(a, b, c), (a, c, d)]
+    for k in range(n):
+        za = z0 + mill.depth_m * k / n
+        zb = z0 + mill.depth_m * (k + 1) / n
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+            a, b = (x0, y0, za), (x1, y1, za)
+            c, d = (x1, y1, zb), (x0, y0, zb)
+            tris += [(a, b, c), (a, c, d)]
     return tris
 
 
